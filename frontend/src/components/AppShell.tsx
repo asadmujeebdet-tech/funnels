@@ -1,4 +1,4 @@
-import { BarChart3, ChevronDown, Grid2X2, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
+import { ChevronDown, Grid2X2, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
 import { useState, type PropsWithChildren } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
@@ -12,14 +12,12 @@ type Props = PropsWithChildren<{
 
 const nav = [
   { to: "/overview", label: "Overview", icon: LayoutDashboard },
-  { to: "/campaigns", label: "Campaigns", icon: BarChart3 },
   { to: "/funnels", label: "Create Funnels", icon: Workflow },
   { to: "/apps", label: "Manage Apps", icon: Grid2X2 },
 ];
 
 const pageTitles: Record<string, string> = {
   "/overview": "Overview",
-  "/campaigns": "Campaigns",
   "/funnels": "Create Funnels",
   "/apps": "Manage Apps",
 };
