@@ -337,7 +337,8 @@ export function FunnelsPage(props: Props) {
   const { toast } = useWorkspace();
   const app = apps.find((item) => item.id === appId);
   const inputEvents = useMemo(() => eventText.split(/\r?\n/).map((event) => event.trim()).filter(Boolean), [eventText]);
-  const uniqueEvents = useMemo(() => [...new Map(inputEvents.map((event) => [event.toLocaleLowerCase(), event])).values()], [inputEvents]);
+  // Keep every entered row visible; case-insensitive duplicates are flagged and removable below.
+  const uniqueEvents = inputEvents;
   const duplicateEvents = useMemo(() => {
     const seen = new Set<string>();
     return [...new Set(inputEvents.filter((event) => {
