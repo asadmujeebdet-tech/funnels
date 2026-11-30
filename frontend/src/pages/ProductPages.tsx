@@ -234,7 +234,7 @@ export function OverviewPage(props: Props) {
               {app && <AppIdentity app={app} connected={props.googleConnected && Boolean(app.ga4PropertyId)} />}
               <div className="grid flex-1 grid-cols-1 items-end gap-2.5 sm:grid-cols-3 lg:ml-auto lg:max-w-3xl">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
-                <div><label className="label" htmlFor="overview-version">App version</label><select id="overview-version" className="field" value={version} onChange={(event) => setVersion(event.target.value)}><option value="">All versions</option>{(data?.appVersions ?? []).map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+                <div><label className="label" htmlFor="overview-version">App version</label><input id="overview-version" className="field" list="overview-version-options" value={version} onChange={(event) => setVersion(event.target.value)} placeholder="Search or select version" /><datalist id="overview-version-options">{(data?.appVersions ?? []).map((item) => <option key={item} value={item} />)}</datalist></div>
                 <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
               </div>
               {loading && <span className="inline-flex items-center gap-1.5 text-[11px] text-indigo-600" role="status"><RefreshCw size={12} className="animate-spin" />Updating</span>}
@@ -318,9 +318,18 @@ export function FunnelsPage(props: Props) {
   const { toast } = useWorkspace();
   const app = apps.find((item) => item.id === appId);
   const inputEvents = useMemo(() => eventText.split(/\r?\n/).map((event) => event.trim()).filter(Boolean), [eventText]);
-  const uniqueEvents = useMemo(() => [...new Set(inputEvents)], [inputEvents]);
-  const duplicateEvents = useMemo(() => [...new Set(inputEvents.filter((event, index) => inputEvents.indexOf(event) !== index))], [inputEvents]);
-  const missingEvents = knownEvents ? uniqueEvents.filter((event) => !knownEvents.includes(event)) : [];
+  const uniqueEvents = useMemo(() => [...new Map(inputEvents.map((event) => [event.toLocaleLowerCase(), event])).values()], [inputEvents]);
+  const duplicateEvents = useMemo(() => {
+    const seen = new Set<string>();
+    return [...new Set(inputEvents.filter((event) => {
+      const normalized = event.toLocaleLowerCase();
+      if (seen.has(normalized)) return true;
+      seen.add(normalized);
+      return false;
+    }))];
+  }, [inputEvents]);
+  const knownEventNames = useMemo(() => new Set((knownEvents ?? []).map((event) => event.toLocaleLowerCase())), [knownEvents]);
+  const missingEvents = knownEvents ? uniqueEvents.filter((event) => !knownEventNames.has(event.toLocaleLowerCase())) : [];
 
   const loadFeatures = useCallback(async () => {
     if (!apps.length) { setFeatures([]); return; }
@@ -365,6 +374,10 @@ export function FunnelsPage(props: Props) {
   };
   const saveFunnel = async (event: FormEvent) => {
     event.preventDefault();
+    if (duplicateEvents.length > 0) {
+      setError(`Duplicate events found (event names are case-insensitive): ${duplicateEvents.join(", ")}. Remove duplicates before saving.`);
+      return;
+    }
     const parsed = funnelSchema.safeParse({ appId, name, events: uniqueEvents });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Complete all required fields."); return; }
     if (!validated && props.googleConnected && app?.ga4PropertyId) { setError("Validate events before saving this funnel."); return; }
@@ -419,10 +432,10 @@ export function FunnelsPage(props: Props) {
               <div><label className="label" htmlFor="funnel-app">Application</label><ApplicationPicker id="funnel-app" apps={apps} value={appId} disabled={Boolean(editing)} onChange={(value) => { setAppId(value); setKnownEvents(null); setValidated(false); }} /></div>
               <div><label className="label" htmlFor="funnel-name">Funnel name</label><input id="funnel-name" className="field" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="Onboarding" /></div>
             </div>
-            <div><div className="mb-1.5 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">Events</label><span className="text-xs text-muted">{inputEvents.length} detected</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-1.5 text-xs text-muted">Paste 1–500 events. Whitespace is trimmed, blank lines ignored, exact names and order preserved.</p></div>
-            {duplicateEvents.length > 0 && <Alert kind="info"><CircleAlert size={15} />Repeated names will be saved once: {duplicateEvents.join(", ")}</Alert>}
+            <div><div className="mb-1.5 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">Events</label><span className="text-xs text-muted">{inputEvents.length} detected</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-1.5 text-xs text-muted">Paste 1–500 events. Whitespace is trimmed, blank lines ignored, and event matching is case-insensitive. Original event spelling and order are preserved.</p></div>
+            {duplicateEvents.length > 0 && <Alert><CircleAlert size={15} />Duplicate events (case-insensitive): {duplicateEvents.join(", ")}. Remove duplicates before saving.</Alert>}
             {validated && missingEvents.length > 0 && <Alert kind="info"><CircleAlert size={15} /><span>Not found in the available GA4 data: {missingEvents.join(", ")}. These names may still be valid; they can be saved as entered.</span></Alert>}
-            {validated && <div className="max-h-72 overflow-y-auto rounded-lg border border-line"><div className="border-b border-line bg-surface-soft px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted">Ordered events · {uniqueEvents.length}</div><ol className="divide-y divide-line">{uniqueEvents.map((eventName, index) => <li key={`${eventName}-${index}`} className="flex items-center gap-2 px-3 py-2"><span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span><span className={`text-[10px] ${knownEvents && !knownEvents.includes(eventName) ? "text-amber-600" : "text-emerald-600"}`}>{knownEvents?.includes(eventName) ? "Matched" : knownEvents ? "Not found" : "GA4 event"}</span><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} up`} disabled={index === 0} onClick={() => reorder(index, -1)}><ArrowUp size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} down`} disabled={index === uniqueEvents.length - 1} onClick={() => reorder(index, 1)}><ArrowDown size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${eventName}`} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button></li>)}</ol></div>}
+            {validated && <div className="max-h-72 overflow-y-auto rounded-lg border border-line"><div className="border-b border-line bg-surface-soft px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted">Ordered events · {uniqueEvents.length}</div><ol className="divide-y divide-line">{uniqueEvents.map((eventName, index) => <li key={`${eventName}-${index}`} className="flex items-center gap-2 px-3 py-2"><span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span><span className={`text-[10px] ${knownEvents && !knownEventNames.has(eventName.toLocaleLowerCase()) ? "text-blue-600" : "text-emerald-600"}`}>{knownEvents && knownEventNames.has(eventName.toLocaleLowerCase()) ? "Matched" : knownEvents ? "Not found" : "Not validated"}</span><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} up`} disabled={index === 0} onClick={() => reorder(index, -1)}><ArrowUp size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} down`} disabled={index === uniqueEvents.length - 1} onClick={() => reorder(index, 1)}><ArrowDown size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${eventName}`} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button></li>)}</ol></div>}
             <div className="flex flex-wrap gap-2"><button type="button" className="button-secondary" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}><Check size={15} />Validate Events</button><button className="button-primary" disabled={busy || appsLoading}>{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
           </form>
         </Card>
