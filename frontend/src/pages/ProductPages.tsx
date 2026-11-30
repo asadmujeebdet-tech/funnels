@@ -163,6 +163,8 @@ export function OverviewPage(props: Props) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [appId, setAppId] = useState(searchParams.get("app") ?? "");
   const [version, setVersion] = useState("");
+  const [versionPickerOpen, setVersionPickerOpen] = useState(false);
+  const [versionSearch, setVersionSearch] = useState("");
   const [country, setCountry] = useState("");
   const [startDate, setStartDate] = useState(daysAgo(30));
   const [endDate, setEndDate] = useState(daysAgo(1));
@@ -213,6 +215,7 @@ export function OverviewPage(props: Props) {
   useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
 
   const metrics = data?.metrics ?? EMPTY_METRICS;
+  const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
   const cards = [
     { label: "Active Users", value: metricNumber(metrics.activeUsers), icon: Users, tone: "blue" as const },
     { label: "New Users", value: metricNumber(metrics.newUsers), icon: UserPlus, tone: "violet" as const },
@@ -234,7 +237,23 @@ export function OverviewPage(props: Props) {
               {app && <AppIdentity app={app} connected={props.googleConnected && Boolean(app.ga4PropertyId)} />}
               <div className="grid flex-1 grid-cols-1 items-end gap-2.5 sm:grid-cols-3 lg:ml-auto lg:max-w-3xl">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
-                <div><label className="label" htmlFor="overview-version">App version</label><input id="overview-version" className="field" list="overview-version-options" value={version} onChange={(event) => setVersion(event.target.value)} placeholder="Search or select version" /><datalist id="overview-version-options">{(data?.appVersions ?? []).map((item) => <option key={item} value={item} />)}</datalist></div>
+                <div className="relative">
+                  <label className="label">App Version</label>
+                  <button type="button" className="flex w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
+                    <span className={version ? "text-primary" : "text-secondary"}>{version || "App Version"}</span>
+                    <ChevronDown size={15} className="shrink-0 text-muted" />
+                  </button>
+                  {versionPickerOpen && <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
+                    <div className="border-b border-line p-2.5">
+                      <div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={versionSearch} onChange={(event) => setVersionSearch(event.target.value)} placeholder="Search app versions..." aria-label="Search app versions" /></div>
+                    </div>
+                    <div className="max-h-56 overflow-y-auto p-1" role="listbox" aria-label="App versions">
+                      <button type="button" className={`w-full rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${!version ? "font-semibold text-indigo-600" : "text-primary"}`} onClick={() => { setVersion(""); setVersionPickerOpen(false); }}>All versions</button>
+                      {filteredVersions.map((item) => <button key={item} type="button" role="option" aria-selected={version === item} className={`w-full rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${version === item ? "font-semibold text-indigo-600" : "text-primary"}`} onClick={() => { setVersion(item); setVersionPickerOpen(false); }}>{item}</button>)}
+                      {!filteredVersions.length && <p className="px-3 py-3 text-xs text-muted">No matching app versions.</p>}
+                    </div>
+                  </div>}
+                </div>
                 <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
               </div>
               {loading && <span className="inline-flex items-center gap-1.5 text-[11px] text-indigo-600" role="status"><RefreshCw size={12} className="animate-spin" />Updating</span>}
