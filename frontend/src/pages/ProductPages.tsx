@@ -309,7 +309,7 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
           <td className="px-4 py-3 font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
           <td className="px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.activeUsers.toLocaleString()}</td>
           <td className="px-4 py-3 text-center text-sm font-medium tabular-nums text-primary">{event.eventCount.toLocaleString()}</td>
-          <td className="px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.drop === null ? "—" : event.drop > 0 ? <span className="font-bold text-rose-600 dark:text-rose-400">{`-${event.drop.toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
+          <td className="px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.drop === null ? "—" : event.drop > 0 ? <span className="font-bold text-rose-600 dark:text-rose-400">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="font-bold text-emerald-600 dark:text-emerald-400">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
         </tr>)}</tbody>
       </table></div>}
     </Card>
