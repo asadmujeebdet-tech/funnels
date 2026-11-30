@@ -140,7 +140,7 @@ function MetricCard({ label, value, icon: Icon, tone }: {
   tone: "blue" | "violet" | "rose" | "green" | "amber" | "cyan";
 }) {
   const tones = { blue: "bg-blue-50 text-blue-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", cyan: "bg-cyan-50 text-cyan-600" };
-  return <section className="rounded-2xl border border-line bg-surface p-4 shadow-card"><div className="flex items-start gap-2.5"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tones[tone]}`}><Icon size={16} aria-hidden="true" /></span><p className="min-h-8 text-sm font-bold leading-5 text-slate-900 dark:text-white">{label}</p></div><p className="mt-3 truncate text-right text-2xl font-semibold tabular-nums tracking-tight text-primary">{value}</p></section>;
+  return <section className="rounded-2xl border border-line bg-surface p-4 shadow-card"><div className="flex items-start gap-2.5"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tones[tone]}`}><Icon size={16} aria-hidden="true" /></span><p className="min-h-8 text-sm font-bold leading-5 text-slate-900 dark:text-white">{label}</p></div><p className="mt-3 truncate text-center text-2xl font-semibold tabular-nums tracking-tight text-primary">{value}</p></section>;
 }
 
 const EMPTY_METRICS: OverviewMetrics = {
@@ -641,4 +641,3 @@ export function ManageAppsPage(props: Props) {
     </AppShell>
   );
 }
-
