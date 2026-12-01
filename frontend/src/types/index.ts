@@ -7,11 +7,12 @@ export type Application = {
   appIconData: string | null;
   appIconUrl: string | null;
   ga4PropertyId: string | null;
+  createdAt?: string;
   updatedAt?: string;
   _count?: { features: number };
 };
 export type FeatureEvent = { id: string; eventName: string; position: number };
-export type Feature = { id: string; name: string; createdAt?: string; updatedAt?: string; events: FeatureEvent[] };
+export type Feature = { id: string; name: string; sortOrder?: number; createdAt?: string; updatedAt?: string; events: FeatureEvent[] };
 export type JourneyEvent = {
   eventName: string;
   position: number;
