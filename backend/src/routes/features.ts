@@ -13,7 +13,7 @@ featuresRouter.get("/apps/:appId/features", async (req, res, next) => {
     const features = await prisma.feature.findMany({
       where: { appsId: req.params.appId },
       include: { events: { orderBy: { position: "asc" } } },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
     res.json(features);
   } catch (error) {
@@ -25,15 +25,46 @@ featuresRouter.post("/apps/:appId/features", async (req, res, next) => {
   try {
     await getOwnedApp(req.params.appId, req.profileId!);
     const data = createFeatureSchema.parse(req.body);
+    const lastFeature = await prisma.feature.findFirst({
+      where: { appsId: req.params.appId },
+      orderBy: { sortOrder: "desc" },
+      select: { sortOrder: true },
+    });
     const feature = await prisma.feature.create({
       data: {
         appsId: req.params.appId,
         name: data.name,
+        sortOrder: (lastFeature?.sortOrder ?? -1) + 1,
         events: { create: data.events.map((eventName, position) => ({ eventName, position })) },
       },
       include: { events: { orderBy: { position: "asc" } } },
     });
     res.status(201).json(feature);
+  } catch (error) {
+    next(error);
+  }
+});
+
+featuresRouter.put("/apps/:appId/features/order", async (req, res, next) => {
+  try {
+    await getOwnedApp(req.params.appId, req.profileId!);
+    const featureIds = req.body?.featureIds;
+    if (!Array.isArray(featureIds) || featureIds.some((id: unknown) => typeof id !== "string") || new Set(featureIds).size !== featureIds.length) {
+      res.status(400).json({ error: "Provide a unique ordered list of funnel IDs." });
+      return;
+    }
+    const existing = await prisma.feature.findMany({
+      where: { appsId: req.params.appId },
+      select: { id: true },
+    });
+    if (existing.length !== featureIds.length || existing.some((feature) => !featureIds.includes(feature.id))) {
+      res.status(400).json({ error: "The order must include every funnel for this application." });
+      return;
+    }
+    await prisma.$transaction(featureIds.map((id: string, sortOrder: number) =>
+      prisma.feature.update({ where: { id }, data: { sortOrder } }),
+    ));
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }
