@@ -1,4 +1,4 @@
-ALTER TABLE "features" ADD COLUMN "sort_order" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "features" ADD COLUMN IF NOT EXISTS "sort_order" INTEGER NOT NULL DEFAULT 0;
 
 WITH ordered_features AS (
   SELECT
@@ -11,4 +11,4 @@ SET "sort_order" = ordered_features.position
 FROM ordered_features
 WHERE feature."id" = ordered_features."id";
 
-CREATE INDEX "features_apps_id_sort_order_idx" ON "features"("apps_id", "sort_order");
+CREATE INDEX IF NOT EXISTS "features_apps_id_sort_order_idx" ON "features"("apps_id", "sort_order");
