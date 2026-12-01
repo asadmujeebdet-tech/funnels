@@ -13,6 +13,7 @@ import {
   ExternalLink,
     ImagePlus,
   Layers,
+  GripVertical,
   Pencil,
   Plus,
   RefreshCw,
@@ -332,6 +333,8 @@ export function FunnelsPage(props: Props) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({});
   const [reordering, setReordering] = useState("");
+  const [draggingFunnelId, setDraggingFunnelId] = useState("");
+  const [dragOverFunnelId, setDragOverFunnelId] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -440,68 +443,34 @@ export function FunnelsPage(props: Props) {
     setEventText(next.join("\n"));
     setValidated(true);
   };
-  const moveSavedFunnel = async (row: { app: Application; feature: Feature }, delta: number) => {
-    const siblings = features.filter((item) => item.app.id === row.app.id)
-      .sort((a, b) => (a.feature.sortOrder ?? 0) - (b.feature.sortOrder ?? 0) || (a.feature.createdAt ?? "").localeCompare(b.feature.createdAt ?? ""));
-    const index = siblings.findIndex((item) => item.feature.id === row.feature.id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= siblings.length || reordering) return;
-    const reordered = [...siblings];
-    [reordered[index], reordered[target]] = [reordered[target]!, reordered[index]!];
-    const ids = reordered.map((item) => item.feature.id);
-    setReordering(row.feature.id);
+  const persistFunnelOrder = async (appKey: string, orderedRows: Array<{ app: Application; feature: Feature }>) => {
+    const ids = orderedRows.map((item) => item.feature.id);
+    setReordering(appKey);
     try {
-      await services.reorderFeatures(row.app.id, ids);
+      await services.reorderFeatures(appKey, ids);
       const positions = new Map(ids.map((id, position) => [id, position] as const));
-      setFeatures((current) => current.map((item) => item.app.id === row.app.id
-        ? { ...item, feature: { ...item.feature, sortOrder: positions.get(item.feature.id) ?? item.feature.sortOrder } }
-        : item));
-    } catch (reorderError) { setError(messageFrom(reorderError)); }
-    finally { setReordering(""); }
+      setFeatures((current) => current.map((item) => item.app.id === appKey ? { ...item, feature: { ...item.feature, sortOrder: positions.get(item.feature.id) ?? item.feature.sortOrder } } : item));
+      toast("Funnel order saved.");
+    } catch (reorderError) { setError(messageFrom(reorderError)); await loadFeatures().catch(() => undefined); }
+    finally { setReordering(""); setDraggingFunnelId(""); setDragOverFunnelId(""); }
+  };
+  const handleFunnelDrop = async (appKey: string, targetId: string) => {
+    const sourceId = draggingFunnelId;
+    setDragOverFunnelId("");
+    if (!sourceId || sourceId === targetId || reordering) return;
+    const siblings = features.filter((item) => item.app.id === appKey).sort((x, y) => (x.feature.sortOrder ?? 0) - (y.feature.sortOrder ?? 0) || (x.feature.createdAt ?? "").localeCompare(y.feature.createdAt ?? ""));
+    const from = siblings.findIndex((item) => item.feature.id === sourceId), to = siblings.findIndex((item) => item.feature.id === targetId);
+    if (from < 0 || to < 0) return;
+    const reordered = [...siblings]; const moved = reordered.splice(from, 1)[0]; if (!moved) return; reordered.splice(to, 0, moved);
+    const positions = new Map(reordered.map((item, position) => [item.feature.id, position] as const));
+    setFeatures((current) => current.map((item) => item.app.id === appKey ? { ...item, feature: { ...item.feature, sortOrder: positions.get(item.feature.id) ?? item.feature.sortOrder } } : item));
+    await persistFunnelOrder(appKey, reordered);
   };
 
   return (
     <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}>
-      <PageTitle title="Funnels" action={<button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create Funnel</button>} />
+      <PageTitle title="Funnels" action={<button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl" onClick={openCreateEditor}><Plus size={16} /> Create Funnel</button>} />
       {error && <div className="mb-4 animate-rise"><Alert>{error}<button className="ml-auto" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></Alert></div>}
-      <Card className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={16} /></span><h2 className="text-base font-semibold text-primary">Saved Funnels</h2></div><p className="mt-1 text-xs text-secondary">{features.length} funnels across {new Set(features.map((row) => row.app.id)).size} apps</p></div>
-          <div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div>
-        </div>
-        {loading || appsLoading ? <Skeleton rows={4} /> : !appGroups.length
-          ? <Empty title={features.length ? "No funnels match your search" : "No funnels created yet"} description={features.length ? "Try another search term." : "Your saved funnels will appear here, grouped by application, as soon as you create one."} action={!features.length ? <button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create your first funnel</button> : undefined} />
-          : <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="px-5 py-3.5 font-bold">App Name</th><th className="px-5 py-3.5 font-bold">Creation Date</th><th className="px-5 py-3.5 text-right font-bold">Actions</th></tr></thead>
-            <tbody className="divide-y divide-line">{appGroups.map((group) => {
-              const dates = group.allRows.map((row) => row.feature.createdAt).filter((value): value is string => Boolean(value)).sort();
-              const date = dates[0] ?? group.app.createdAt;
-              const expanded = Boolean(expandedApps[group.app.id]);
-              return <Fragment key={group.app.id}>
-                <tr className="transition-colors hover:bg-surface-soft/60">
-                  <td className="px-5 py-4"><div className="flex items-center gap-3"><IconTile app={group.app} size="md" /><div className="min-w-0"><p className="truncate font-semibold text-primary">{group.app.name}</p><p className="mt-0.5 text-xs text-muted">{features.filter((row) => row.app.id === group.app.id).length} saved funnels</p></div></div></td>
-                  <td className="px-5 py-4 text-sm tabular-nums text-secondary">{date ? new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—"}</td>
-                  <td className="px-5 py-4 text-right"><button className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary" onClick={() => setExpandedApps((current) => ({ ...current, [group.app.id]: !current[group.app.id] }))} aria-expanded={expanded}><Layers size={14} />{expanded ? "Hide Funnels" : "View Funnels"}<ChevronDown size={14} className={expanded ? "rotate-180 transition-transform" : "transition-transform"} /></button></td>
-                </tr>
-                {expanded && <tr className="animate-rise bg-surface-soft/40"><td colSpan={3} className="px-5 py-3"><div className="overflow-hidden rounded-xl border border-line bg-surface">
-                  <div className="flex items-center justify-between border-b border-line px-4 py-3"><div><p className="text-xs font-semibold text-primary">{group.app.name} · Funnels</p><p className="mt-0.5 text-[11px] text-muted">Move funnels up or down to save a custom order.</p></div><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">{group.allRows.length} total</span></div>
-                  <div className="divide-y divide-line">{group.allRows.map((row, index) => <div key={row.feature.id} className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-soft/60">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-surface-soft text-xs font-semibold tabular-nums text-muted">{index + 1}</span>
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-primary">{row.feature.name}</p><p className="mt-0.5 text-[11px] text-muted">{row.feature.events.length} events · Created {row.feature.createdAt ? new Date(row.feature.createdAt).toLocaleDateString() : "date unavailable"}</p></div>
-                    <div className="flex items-center gap-1">
-                      <button className="rounded-lg p-2 text-secondary transition hover:bg-surface-soft hover:text-primary disabled:opacity-30" disabled={index === 0 || Boolean(reordering)} onClick={() => void moveSavedFunnel(row, -1)} title="Move up" aria-label={"Move " + row.feature.name + " up"}>{reordering === row.feature.id ? <RefreshCw size={14} className="animate-spin" /> : <ArrowUp size={14} />}</button>
-                      <button className="rounded-lg p-2 text-secondary transition hover:bg-surface-soft hover:text-primary disabled:opacity-30" disabled={index === group.allRows.length - 1 || Boolean(reordering)} onClick={() => void moveSavedFunnel(row, 1)} title="Move down" aria-label={"Move " + row.feature.name + " down"}><ArrowDown size={14} /></button>
-                      <button className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); setAppId(row.app.id); setSearchParams(next); }} title="Edit" aria-label={"Edit " + row.feature.name}><Pencil size={14} /></button>
-                      <button className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={"Delete " + row.feature.name}><Trash2 size={14} /></button>
-                      <Link className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={"/overview?app=" + encodeURIComponent(row.app.id)} title="View funnel analytics" aria-label={"View " + row.feature.name + " analytics"}><ArrowRight size={14} /></Link>
-                    </div>
-                  </div>)}</div>
-                </div></td></tr>}
-              </Fragment>;
-            })}</tbody>
-          </table></div>}
-      </Card>
-
       {editorOpen && <div id="funnel-editor" className="mt-6 animate-rise">
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
@@ -540,12 +509,51 @@ export function FunnelsPage(props: Props) {
             </div>}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-              <button type="button" className="button-secondary" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}><Check size={15} />Validate Events</button>
-              <div className="flex gap-2"><button type="button" className="button-secondary" onClick={closeEditor}>Cancel</button><button className="button-primary" disabled={busy || appsLoading}>{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
+              <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-violet-700 hover:to-indigo-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-45" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}>{busy ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{knownEvents ? "Revalidate Events" : "Validate Events"}</button>
+              <div className="flex gap-2"><button type="button" className="button-secondary" onClick={closeEditor}>Cancel</button><button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 ring-1 ring-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-emerald-700 hover:to-teal-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-45" disabled={busy || appsLoading}>{busy ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
             </div>
           </form>
         </Card>
       </div>}
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={16} /></span><h2 className="text-base font-semibold text-primary">Saved Funnels</h2></div><p className="mt-1 text-xs text-secondary">{features.length} funnels across {new Set(features.map((row) => row.app.id)).size} apps</p></div>
+          <div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div>
+        </div>
+        {loading || appsLoading ? <Skeleton rows={4} /> : !appGroups.length
+          ? <Empty title={features.length ? "No funnels match your search" : "No funnels created yet"} description={features.length ? "Try another search term." : "Your saved funnels will appear here, grouped by application, as soon as you create one."} action={!features.length ? <button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create your first funnel</button> : undefined} />
+          : <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="px-5 py-3.5 font-bold">App Name</th><th className="px-5 py-3.5 font-bold">Creation Date</th><th className="px-5 py-3.5 text-right font-bold">Actions</th></tr></thead>
+            <tbody className="divide-y divide-line">{appGroups.map((group) => {
+              const dates = group.allRows.map((row) => row.feature.createdAt).filter((value): value is string => Boolean(value)).sort();
+              const date = dates[0] ?? group.app.createdAt;
+              const expanded = Boolean(expandedApps[group.app.id]);
+              return <Fragment key={group.app.id}>
+                <tr className="transition-colors hover:bg-surface-soft/60">
+                  <td className="px-5 py-4"><div className="flex items-center gap-3"><IconTile app={group.app} size="md" /><div className="min-w-0"><p className="truncate font-semibold text-primary">{group.app.name}</p><p className="mt-0.5 text-xs text-muted">{features.filter((row) => row.app.id === group.app.id).length} saved funnels</p></div></div></td>
+                  <td className="px-5 py-4 text-sm tabular-nums text-secondary">{date ? new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—"}</td>
+                  <td className="px-5 py-4 text-right"><button className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary" onClick={() => setExpandedApps((current) => ({ ...current, [group.app.id]: !current[group.app.id] }))} aria-expanded={expanded}><Layers size={14} />{expanded ? "Hide Funnels" : "View Funnels"}<ChevronDown size={14} className={expanded ? "rotate-180 transition-transform" : "transition-transform"} /></button></td>
+                </tr>
+                {expanded && <tr className="animate-rise bg-surface-soft/40"><td colSpan={3} className="px-5 py-3"><div className="overflow-hidden rounded-xl border border-line bg-surface">
+                  <div className="flex items-center justify-between border-b border-line px-4 py-3"><div><p className="text-xs font-semibold text-primary">{group.app.name} · Funnels</p><p className="mt-0.5 text-[11px] text-muted">Drag the grip handle to reorder. Changes save automatically and appear in Overview.</p></div><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">{group.allRows.length} total</span></div>
+                  <div className="divide-y divide-line">{group.allRows.map((row, index) => <div key={row.feature.id} draggable={!reordering} onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", row.feature.id); setDraggingFunnelId(row.feature.id); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOverFunnelId(row.feature.id); }} onDragLeave={() => setDragOverFunnelId((current) => current === row.feature.id ? "" : current)} onDrop={(event) => { event.preventDefault(); void handleFunnelDrop(group.app.id, row.feature.id); }} onDragEnd={() => { setDraggingFunnelId(""); setDragOverFunnelId(""); }} className={"flex flex-wrap items-center gap-3 px-4 py-3 transition-all " + (draggingFunnelId === row.feature.id ? "opacity-40" : "hover:bg-surface-soft/60") + (dragOverFunnelId === row.feature.id ? " bg-indigo-50 ring-2 ring-inset ring-indigo-400 dark:bg-indigo-950/30" : "")}>
+                    <button type="button" draggable={false} className="grid h-8 w-8 shrink-0 cursor-grab place-items-center rounded-lg text-secondary transition hover:bg-indigo-50 hover:text-indigo-600 active:cursor-grabbing dark:hover:bg-indigo-950/40" title="Drag to reorder" aria-label={"Drag to reorder " + row.feature.name}><GripVertical size={17} /></button>
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-surface-soft text-xs font-semibold tabular-nums text-muted">{index + 1}</span>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-primary">{row.feature.name}</p><p className="mt-0.5 text-[11px] text-muted">{row.feature.events.length} events · Created {row.feature.createdAt ? new Date(row.feature.createdAt).toLocaleDateString() : "date unavailable"}</p></div>
+                    <div className="flex items-center gap-1">
+
+                      <button className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); setAppId(row.app.id); setSearchParams(next); }} title="Edit" aria-label={"Edit " + row.feature.name}><Pencil size={14} /></button>
+                      <button className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={"Delete " + row.feature.name}><Trash2 size={14} /></button>
+                      <Link className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={"/overview?app=" + encodeURIComponent(row.app.id)} title="View funnel analytics" aria-label={"View " + row.feature.name + " analytics"}><ArrowRight size={14} /></Link>
+                    </div>
+                  </div>)}</div>
+                </div></td></tr>}
+              </Fragment>;
+            })}</tbody>
+          </table></div>}
+      </Card>
+
       {pendingDelete && <ConfirmDialog title="Delete funnel?" description={"Delete “" + pendingDelete.name + "” and its ordered events? This action cannot be undone."} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
     </AppShell>
   );
