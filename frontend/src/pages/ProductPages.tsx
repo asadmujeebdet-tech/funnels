@@ -365,6 +365,9 @@ export function FunnelsPage(props: Props) {
   useEffect(() => { if (!appId && apps[0]) setAppId(searchParams.get("app") ?? apps[0].id); }, [apps, appId, searchParams]);
   useEffect(() => { void loadFeatures().catch(() => undefined); }, [loadFeatures]);
   useRegisterRefresh(loadFeatures, [loadFeatures]);
+  useEffect(() => {
+    if (editorOpen) document.getElementById("funnel-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editorOpen]);
 
   useEffect(() => {
     const editId = searchParams.get("edit");
@@ -449,7 +452,7 @@ export function FunnelsPage(props: Props) {
     setReordering(row.feature.id);
     try {
       await services.reorderFeatures(row.app.id, ids);
-      const positions = new Map(ids.map((id, position) => [id, position]));
+      const positions = new Map(ids.map((id, position) => [id, position] as const));
       setFeatures((current) => current.map((item) => item.app.id === row.app.id
         ? { ...item, feature: { ...item.feature, sortOrder: positions.get(item.feature.id) ?? item.feature.sortOrder } }
         : item));
