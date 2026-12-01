@@ -12,13 +12,13 @@ type Props = PropsWithChildren<{
 
 const nav = [
   { to: "/overview", label: "Overview", icon: LayoutDashboard },
-  { to: "/funnels", label: "Create Funnels", icon: Workflow },
+  { to: "/funnels", label: "Funnels", icon: Workflow },
   { to: "/apps", label: "Manage Apps", icon: Grid2X2 },
 ];
 
 const pageTitles: Record<string, string> = {
   "/overview": "Overview",
-  "/funnels": "Create Funnels",
+  "/funnels": "Funnels",
   "/apps": "Manage Apps",
 };
 
