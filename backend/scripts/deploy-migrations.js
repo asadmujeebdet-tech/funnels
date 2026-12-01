@@ -54,6 +54,10 @@ async function main() {
       for (const migration of baselineMigrations) {
         runPrisma(["migrate", "resolve", "--applied", migration]);
       }
+    } else if (applied.length === 0 && tableNames.size > 1) {
+      throw new Error(
+        "The public schema contains tables, but the complete Funnels baseline schema was not found. Refusing to mark migrations as applied.",
+      );
     }
   } else if (hasApplicationSchema) {
     const appColumns = await prisma.$queryRawUnsafe(
