@@ -330,13 +330,15 @@ export function FunnelsPage(props: Props) {
   const [knownEvents, setKnownEvents] = useState<string[] | null>(null);
   const [validated, setValidated] = useState(false);
   const [editing, setEditing] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({});
+  const [reordering, setReordering] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useWorkspace();
   const app = apps.find((item) => item.id === appId);
   const inputEvents = useMemo(() => eventText.split(/\r?\n/).map((event) => event.trim()).filter(Boolean), [eventText]);
-  // Keep every entered row visible; case-insensitive duplicates are flagged and removable below.
   const uniqueEvents = inputEvents;
   const duplicateEvents = useMemo(() => {
     const seen = new Set<string>();
@@ -349,6 +351,7 @@ export function FunnelsPage(props: Props) {
   }, [inputEvents]);
   const knownEventNames = useMemo(() => new Set((knownEvents ?? []).map((event) => event.toLocaleLowerCase())), [knownEvents]);
   const missingEvents = knownEvents ? uniqueEvents.filter((event) => !knownEventNames.has(event.toLocaleLowerCase())) : [];
+  const matchedEvents = knownEvents ? uniqueEvents.filter((event) => knownEventNames.has(event.toLocaleLowerCase())) : [];
 
   const loadFeatures = useCallback(async () => {
     if (!apps.length) { setFeatures([]); return; }
@@ -369,6 +372,7 @@ export function FunnelsPage(props: Props) {
     if (!editId) { setEditing(""); return; }
     const row = features.find((item) => item.feature.id === editId);
     if (!row) return;
+    setEditorOpen(true);
     setEditing(editId);
     setAppId(row.app.id);
     setName(row.feature.name);
@@ -378,25 +382,28 @@ export function FunnelsPage(props: Props) {
   }, [features, searchParams]);
 
   const filteredFeatures = features.filter((row) => row.feature.name.toLowerCase().includes((searchParams.get("search") ?? "").trim().toLowerCase()));
+  const appGroups = useMemo(() => apps.map((selectedApp) => ({
+    app: selectedApp,
+    rows: filteredFeatures.filter((row) => row.app.id === selectedApp.id)
+      .sort((a, b) => (a.feature.sortOrder ?? 0) - (b.feature.sortOrder ?? 0) || (a.feature.createdAt ?? "").localeCompare(b.feature.createdAt ?? "")),
+  })).filter((group) => group.rows.length > 0), [apps, filteredFeatures]);
+
   const closeEditor = () => {
+    setEditorOpen(false);
     setEditing(""); setName(""); setEventText(""); setKnownEvents(null); setValidated(false);
     const next = new URLSearchParams(searchParams); next.delete("edit"); setSearchParams(next, { replace: true });
   };
+  const openCreateEditor = () => { closeEditor(); setError(""); setEditorOpen(true); };
   const validateEvents = async () => {
     if (!appId || !app?.ga4PropertyId) { setError("Select an app with a GA4 Property ID to validate events."); return; }
     setBusy(true); setError("");
-    try {
-      setKnownEvents(await services.discoverEvents(appId, startDate, endDate, ""));
-      setValidated(true);
-    } catch (validationError) { setError(messageFrom(validationError)); }
+    try { setKnownEvents(await services.discoverEvents(appId, startDate, endDate, "")); setValidated(true); }
+    catch (validationError) { setError(messageFrom(validationError)); }
     finally { setBusy(false); }
   };
   const saveFunnel = async (event: FormEvent) => {
     event.preventDefault();
-    if (duplicateEvents.length > 0) {
-      setError(`Duplicate events found (event names are case-insensitive): ${duplicateEvents.join(", ")}. Remove duplicates before saving.`);
-      return;
-    }
+    if (duplicateEvents.length > 0) { setError("Duplicate events found (event names are case-insensitive): " + duplicateEvents.join(", ") + ". Remove duplicates before saving."); return; }
     const parsed = funnelSchema.safeParse({ appId, name, events: uniqueEvents });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Complete all required fields."); return; }
     if (!validated && props.googleConnected && app?.ga4PropertyId) { setError("Validate events before saving this funnel."); return; }
@@ -415,8 +422,9 @@ export function FunnelsPage(props: Props) {
   };
   const duplicateFunnel = async (row: { app: Application; feature: Feature }) => {
     try {
-      const duplicate = await services.createFeature(row.app.id, `${row.feature.name} copy`, row.feature.events.slice().sort((a, b) => a.position - b.position).map((item) => item.eventName));
+      const duplicate = await services.createFeature(row.app.id, row.feature.name + " copy", row.feature.events.slice().sort((a, b) => a.position - b.position).map((item) => item.eventName));
       setFeatures((current) => [...current, { app: row.app, feature: duplicate }]);
+      setExpandedApps((current) => ({ ...current, [row.app.id]: true }));
       toast("Funnel duplicated.");
     } catch (duplicateError) { setError(messageFrom(duplicateError)); }
   };
@@ -430,7 +438,7 @@ export function FunnelsPage(props: Props) {
       setPendingDelete(null);
     } catch (deleteError) { setError(messageFrom(deleteError)); }
   };
-  const reorder = (index: number, delta: number) => {
+  const reorderEvents = (index: number, delta: number) => {
     const next = [...uniqueEvents];
     const target = index + delta;
     if (target < 0 || target >= next.length) return;
@@ -438,36 +446,116 @@ export function FunnelsPage(props: Props) {
     setEventText(next.join("\n"));
     setValidated(true);
   };
+  const moveSavedFunnel = async (row: { app: Application; feature: Feature }, delta: number) => {
+    const siblings = features.filter((item) => item.app.id === row.app.id)
+      .sort((a, b) => (a.feature.sortOrder ?? 0) - (b.feature.sortOrder ?? 0) || (a.feature.createdAt ?? "").localeCompare(b.feature.createdAt ?? ""));
+    const index = siblings.findIndex((item) => item.feature.id === row.feature.id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= siblings.length || reordering) return;
+    const reordered = [...siblings];
+    [reordered[index], reordered[target]] = [reordered[target]!, reordered[index]!];
+    const ids = reordered.map((item) => item.feature.id);
+    setReordering(row.feature.id);
+    try {
+      await services.reorderFeatures(row.app.id, ids);
+      const positions = new Map(ids.map((id, position) => [id, position]));
+      setFeatures((current) => current.map((item) => item.app.id === row.app.id
+        ? { ...item, feature: { ...item.feature, sortOrder: positions.get(item.feature.id) ?? item.feature.sortOrder } }
+        : item));
+    } catch (reorderError) { setError(messageFrom(reorderError)); }
+    finally { setReordering(""); }
+  };
 
   return (
     <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}>
-      <PageTitle title="Create Funnels" action={<button className="button-primary" onClick={() => { closeEditor(); document.getElementById("funnel-editor")?.scrollIntoView({ behavior: "smooth" }); }}><Plus size={15} /> Create Funnel</button>} />
-      {error && <div className="mb-4"><Alert>{error}<button className="ml-auto" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></Alert></div>}
-      <div id="funnel-editor" className="grid gap-5">
-        <Card className="p-5 sm:p-6">
-          <div className="mb-4 flex items-start justify-between"><div><h2 className="text-sm font-semibold text-primary">{editing ? "Edit funnel" : "New funnel"}</h2><p className="mt-1 text-xs text-secondary">Add one event name per line; order is preserved.</p></div>{editing && <button className="button-secondary !px-2.5 !py-2 !text-xs" onClick={closeEditor}><X size={14} />Cancel</button>}</div>
-          <form onSubmit={(event) => void saveFunnel(event)} className="space-y-4">
-            <div className="grid grid-cols-2 items-end gap-4">
+      <PageTitle title="Funnels" action={<button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create Funnel</button>} />
+      {error && <div className="mb-4 animate-rise"><Alert>{error}<button className="ml-auto" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></Alert></div>}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={16} /></span><h2 className="text-base font-semibold text-primary">Saved Funnels</h2></div><p className="mt-1 text-xs text-secondary">{features.length} funnels across {new Set(features.map((row) => row.app.id)).size} apps</p></div>
+          <div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div>
+        </div>
+        {loading || appsLoading ? <Skeleton rows={4} /> : !appGroups.length
+          ? <Empty title={features.length ? "No funnels match your search" : "No funnels created yet"} description={features.length ? "Try another search term." : "Your saved funnels will appear here, grouped by application, as soon as you create one."} action={!features.length ? <button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create your first funnel</button> : undefined} />
+          : <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="px-5 py-3.5 font-bold">App Name</th><th className="px-5 py-3.5 font-bold">Creation Date</th><th className="px-5 py-3.5 text-right font-bold">Actions</th></tr></thead>
+            <tbody className="divide-y divide-line">{appGroups.map((group) => {
+              const dates = group.rows.map((row) => row.feature.createdAt).filter((value): value is string => Boolean(value)).sort();
+              const date = dates[0] ?? group.app.createdAt;
+              const expanded = Boolean(expandedApps[group.app.id]);
+              return <React.Fragment key={group.app.id}>
+                <tr className="transition-colors hover:bg-surface-soft/60">
+                  <td className="px-5 py-4"><div className="flex items-center gap-3"><IconTile app={group.app} size="md" /><div className="min-w-0"><p className="truncate font-semibold text-primary">{group.app.name}</p><p className="mt-0.5 text-xs text-muted">{features.filter((row) => row.app.id === group.app.id).length} saved funnels</p></div></div></td>
+                  <td className="px-5 py-4 text-sm tabular-nums text-secondary">{date ? new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—"}</td>
+                  <td className="px-5 py-4 text-right"><button className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary" onClick={() => setExpandedApps((current) => ({ ...current, [group.app.id]: !current[group.app.id] }))} aria-expanded={expanded}><Layers size={14} />{expanded ? "Hide Funnels" : "View Funnels"}<ChevronDown size={14} className={expanded ? "rotate-180 transition-transform" : "transition-transform"} /></button></td>
+                </tr>
+                {expanded && <tr className="animate-rise bg-surface-soft/40"><td colSpan={3} className="px-5 py-3"><div className="overflow-hidden rounded-xl border border-line bg-surface">
+                  <div className="flex items-center justify-between border-b border-line px-4 py-3"><div><p className="text-xs font-semibold text-primary">{group.app.name} · Funnels</p><p className="mt-0.5 text-[11px] text-muted">Move funnels up or down to save a custom order.</p></div><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">{group.rows.length} total</span></div>
+                  <div className="divide-y divide-line">{group.rows.map((row, index) => <div key={row.feature.id} className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-soft/60">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-surface-soft text-xs font-semibold tabular-nums text-muted">{index + 1}</span>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-primary">{row.feature.name}</p><p className="mt-0.5 text-[11px] text-muted">{row.feature.events.length} events · Created {row.feature.createdAt ? new Date(row.feature.createdAt).toLocaleDateString() : "date unavailable"}</p></div>
+                    <div className="flex items-center gap-1">
+                      <button className="rounded-lg p-2 text-secondary transition hover:bg-surface-soft hover:text-primary disabled:opacity-30" disabled={index === 0 || Boolean(reordering)} onClick={() => void moveSavedFunnel(row, -1)} title="Move up" aria-label={"Move " + row.feature.name + " up"}>{reordering === row.feature.id ? <RefreshCw size={14} className="animate-spin" /> : <ArrowUp size={14} />}</button>
+                      <button className="rounded-lg p-2 text-secondary transition hover:bg-surface-soft hover:text-primary disabled:opacity-30" disabled={index === group.rows.length - 1 || Boolean(reordering)} onClick={() => void moveSavedFunnel(row, 1)} title="Move down" aria-label={"Move " + row.feature.name + " down"}><ArrowDown size={14} /></button>
+                      <button className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); setAppId(row.app.id); setSearchParams(next); }} title="Edit" aria-label={"Edit " + row.feature.name}><Pencil size={14} /></button>
+                      <button className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={"Delete " + row.feature.name}><Trash2 size={14} /></button>
+                      <Link className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={"/overview?app=" + encodeURIComponent(row.app.id)} title="View funnel analytics" aria-label={"View " + row.feature.name + " analytics"}><ArrowRight size={14} /></Link>
+                    </div>
+                  </div>)}</div>
+                </div></td></tr>}
+              </React.Fragment>;
+            })}</tbody>
+          </table></div>}
+      </Card>
+
+      {editorOpen && <div id="funnel-editor" className="mt-6 animate-rise">
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+            <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Workflow size={16} /></span><h2 className="text-base font-semibold text-primary">{editing ? "Edit Funnel" : "Create a Funnel"}</h2></div><p className="mt-1 text-xs text-secondary">Choose an app, name your funnel, and add GA4 events in the order users should complete them.</p></div>
+            <button className="button-secondary !px-2.5 !py-2 !text-xs" onClick={closeEditor}><X size={14} />Close</button>
+          </div>
+          <form onSubmit={(event) => void saveFunnel(event)} className="space-y-5 p-5 sm:p-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div><label className="label" htmlFor="funnel-app">Application</label><ApplicationPicker id="funnel-app" apps={apps} value={appId} disabled={Boolean(editing)} onChange={(value) => { setAppId(value); setKnownEvents(null); setValidated(false); }} /></div>
-              <div><label className="label" htmlFor="funnel-name">Funnel name</label><input id="funnel-name" className="field" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="Onboarding" /></div>
+              <div><label className="label" htmlFor="funnel-name">Funnel Name</label><input id="funnel-name" className="field" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Onboarding Journey" /></div>
             </div>
-            <div><div className="mb-1.5 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">Events</label><span className="text-xs text-muted">{inputEvents.length} detected</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-1.5 text-xs text-muted">Paste 1–500 events. Whitespace is trimmed, blank lines ignored, and event matching is case-insensitive. Original event spelling and order are preserved.</p></div>
-            {duplicateEvents.length > 0 && <Alert><CircleAlert size={15} />Duplicate events (case-insensitive): {duplicateEvents.join(", ")}. Remove duplicates before saving.</Alert>}
-            {validated && missingEvents.length > 0 && <Alert kind="info"><CircleAlert size={15} /><span>Not found in the available GA4 data: {missingEvents.join(", ")}. These names may still be valid; they can be saved as entered.</span></Alert>}
-            {validated && <div className="max-h-72 overflow-y-auto rounded-lg border border-line"><div className="border-b border-line bg-surface-soft px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted">Ordered events · {uniqueEvents.length}</div><ol className="divide-y divide-line">{uniqueEvents.map((eventName, index) => <li key={`${eventName}-${index}`} className="flex items-center gap-2 px-3 py-2"><span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span><span className={`text-[10px] ${!knownEvents || !knownEventNames.has(eventName.toLocaleLowerCase()) ? "text-blue-600" : "text-emerald-600"}`}>{knownEvents && knownEventNames.has(eventName.toLocaleLowerCase()) ? "Matched" : knownEvents ? "Not found" : "Not validated"}</span><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} up`} disabled={index === 0} onClick={() => reorder(index, -1)}><ArrowUp size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} down`} disabled={index === uniqueEvents.length - 1} onClick={() => reorder(index, 1)}><ArrowDown size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${eventName}`} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button></li>)}</ol></div>}
-            <div className="flex flex-wrap gap-2"><button type="button" className="button-secondary" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}><Check size={15} />Validate Events</button><button className="button-primary" disabled={busy || appsLoading}>{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
+            <div><div className="mb-2 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">GA4 Events</label><span className="rounded-full bg-surface-soft px-2.5 py-1 text-[11px] font-semibold tabular-nums text-secondary">{inputEvents.length} events</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-2 text-xs leading-5 text-muted">Add 1–500 events. Blank lines are ignored, original event spelling is preserved, and duplicate detection is case-insensitive.</p></div>
+
+            {(validated || duplicateEvents.length > 0) && <div className="animate-rise overflow-hidden rounded-xl border border-line bg-surface">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Check size={16} /></span><div><p className="text-sm font-semibold text-primary">Event Validation</p><p className="text-[11px] text-secondary">{validated ? "Review matching and missing GA4 events." : "Duplicate event names need attention."}</p></div></div><span className={"rounded-full px-2.5 py-1 text-[10px] font-semibold " + (duplicateEvents.length ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300")}>{duplicateEvents.length ? "Needs attention" : "Validation complete"}</span></div>
+              <div className="grid grid-cols-3 gap-2 p-3 sm:gap-3 sm:p-4">
+                <div className="rounded-lg bg-emerald-50/80 p-3 dark:bg-emerald-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Matched</p><p className="mt-1 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{matchedEvents.length}</p></div>
+                <div className="rounded-lg bg-amber-50/80 p-3 dark:bg-amber-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Not found</p><p className="mt-1 text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{missingEvents.length}</p></div>
+                <div className="rounded-lg bg-rose-50/80 p-3 dark:bg-rose-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Duplicates</p><p className="mt-1 text-xl font-bold tabular-nums text-rose-700 dark:text-rose-300">{duplicateEvents.length}</p></div>
+              </div>
+              {duplicateEvents.length > 0 && <div className="mx-3 mb-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200"><p className="font-semibold">Duplicate event names (case-insensitive)</p><p className="mt-1">{duplicateEvents.join(", ")}. Remove one occurrence of each duplicate before saving.</p></div>}
+              {validated && uniqueEvents.length > 0 && <div className="border-t border-line">
+                <div className="flex items-center justify-between px-4 py-3"><p className="text-xs font-semibold text-primary">Ordered event list</p><span className="text-[10px] text-muted">Use arrows to adjust event sequence</span></div>
+                <ol className="max-h-72 divide-y divide-line overflow-y-auto">{uniqueEvents.map((eventName, index) => {
+                  const matched = Boolean(knownEvents && knownEventNames.has(eventName.toLocaleLowerCase()));
+                  const duplicate = duplicateEvents.some((item) => item.toLocaleLowerCase() === eventName.toLocaleLowerCase());
+                  return <li key={eventName + "-" + index} className="flex items-center gap-2 px-4 py-2.5 transition-colors hover:bg-surface-soft/60">
+                    <span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span>
+                    <span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (duplicate ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : matched ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300")}>{duplicate ? "Duplicate" : matched ? "Matched" : "Not found"}</span>
+                    <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " up"} disabled={index === 0} onClick={() => reorderEvents(index, -1)}><ArrowUp size={13} /></button>
+                    <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " down"} disabled={index === uniqueEvents.length - 1} onClick={() => reorderEvents(index, 1)}><ArrowDown size={13} /></button>
+                    <button type="button" className="rounded p-1 text-muted transition hover:bg-rose-50 hover:text-rose-600" aria-label={"Remove " + eventName} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button>
+                  </li>;
+                })}</ol>
+              </div>}
+            </div>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <button type="button" className="button-secondary" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}><Check size={15} />Validate Events</button>
+              <div className="flex gap-2"><button type="button" className="button-secondary" onClick={closeEditor}>Cancel</button><button className="button-primary" disabled={busy || appsLoading}>{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
+            </div>
           </form>
         </Card>
-      </div>
-      <Card className="mt-6 overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-sm font-semibold text-primary">Saved Funnels</h2><p className="mt-1 text-xs text-secondary">{features.length} configured</p></div><div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div></div>
-        {loading || appsLoading ? <Skeleton /> : !filteredFeatures.length ? <Empty title={features.length ? "No funnels match your search" : "No funnels created"} description={features.length ? "Try another search term." : "Create a funnel above to define ordered GA4 events for an application."} /> : <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="px-4 py-3.5 font-bold">Funnel Name</th><th className="px-4 py-3.5 font-bold">Application</th><th className="px-4 py-3.5 font-bold">Actions</th></tr></thead><tbody className="divide-y divide-line">{filteredFeatures.map((row) => <tr key={row.feature.id} className="hover:bg-surface-soft/70"><td className="px-4 py-3.5 text-sm font-semibold text-primary">{row.feature.name}</td><td className="px-4 py-3"><span className="inline-flex items-center gap-2 text-secondary"><IconTile app={row.app} size="sm" />{row.app.name}</span></td><td className="px-4 py-3"><div className="flex gap-1"><button className="rounded-lg p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); setAppId(row.app.id); setSearchParams(next); }} title="Edit" aria-label={`Edit ${row.feature.name}`}><Pencil size={14} /></button><button className="rounded-lg p-2 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/40" onClick={() => void duplicateFunnel(row)} title="Duplicate" aria-label={`Duplicate ${row.feature.name}`}><Copy size={14} /></button><button className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={`Delete ${row.feature.name}`}><Trash2 size={14} /></button><Link className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={`/overview?app=${encodeURIComponent(row.app.id)}`} title="View in Overview" aria-label={`View ${row.feature.name} in Overview`}><ArrowRight size={14} /></Link></div></td></tr>)}</tbody></table></div>}
-      </Card>
-      {pendingDelete && <ConfirmDialog title="Delete funnel?" description={`Delete “${pendingDelete.name}” and its ordered events? This action cannot be undone.`} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
+      </div>}
+      {pendingDelete && <ConfirmDialog title="Delete funnel?" description={"Delete “" + pendingDelete.name + "” and its ordered events? This action cannot be undone."} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
     </AppShell>
   );
 }
-
 function ConfirmDialog({ title, description, onCancel, onConfirm }: { title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
   return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><Card className="w-full max-w-md p-5"><h2 className="text-base font-semibold text-primary">{title}</h2><p className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button className="button-secondary" onClick={onCancel}>Cancel</button><button className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />Delete</button></div></Card></div>;
 }
