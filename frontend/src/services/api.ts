@@ -31,6 +31,7 @@ export const services = {
   validateProperty: async (appId: string, propertyId: string) =>
     (await api.post(`/apps/${appId}/ga4/validate-property`, { propertyId })).data,
   features: async (appId: string) => (await api.get<Feature[]>(`/apps/${appId}/features`)).data,
+  reorderFeatures: async (appId: string, featureIds: string[]) => (await api.put(`/apps/${appId}/features/order`, { featureIds })).data,
   createFeature: async (appId: string, name: string, events: string[]) =>
     (await api.post<Feature>(`/apps/${appId}/features`, { name, events })).data,
   updateFeatureEvents: async (featureId: string, events: string[]) =>
