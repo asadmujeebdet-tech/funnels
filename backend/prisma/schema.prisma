@@ -60,13 +60,14 @@ model Feature {
   id          String         @id @default(cuid())
   appsId      String         @map("apps_id")
   name        String
+  sortOrder   Int            @default(0) @map("sort_order")
   createdAt   DateTime       @default(now()) @map("created_at")
   updatedAt   DateTime       @updatedAt @map("updated_at")
   app         App            @relation(fields: [appsId], references: [id], onDelete: Cascade)
   events      FeatureEvent[]
 
   @@unique([appsId, name])
-  @@index([appsId])
+  @@index([appsId, sortOrder])
   @@map("features")
 }
 
