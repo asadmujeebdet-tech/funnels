@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
-  Copy,
   ExternalLink,
     ImagePlus,
   Layers,
@@ -25,7 +24,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
@@ -420,14 +419,6 @@ export function FunnelsPage(props: Props) {
     } catch (saveError) { setError(messageFrom(saveError)); }
     finally { setBusy(false); }
   };
-  const duplicateFunnel = async (row: { app: Application; feature: Feature }) => {
-    try {
-      const duplicate = await services.createFeature(row.app.id, row.feature.name + " copy", row.feature.events.slice().sort((a, b) => a.position - b.position).map((item) => item.eventName));
-      setFeatures((current) => [...current, { app: row.app, feature: duplicate }]);
-      setExpandedApps((current) => ({ ...current, [row.app.id]: true }));
-      toast("Funnel duplicated.");
-    } catch (duplicateError) { setError(messageFrom(duplicateError)); }
-  };
   const deleteFunnel = async () => {
     if (!pendingDelete) return;
     try {
@@ -483,7 +474,7 @@ export function FunnelsPage(props: Props) {
               const dates = group.rows.map((row) => row.feature.createdAt).filter((value): value is string => Boolean(value)).sort();
               const date = dates[0] ?? group.app.createdAt;
               const expanded = Boolean(expandedApps[group.app.id]);
-              return <React.Fragment key={group.app.id}>
+              return <Fragment key={group.app.id}>
                 <tr className="transition-colors hover:bg-surface-soft/60">
                   <td className="px-5 py-4"><div className="flex items-center gap-3"><IconTile app={group.app} size="md" /><div className="min-w-0"><p className="truncate font-semibold text-primary">{group.app.name}</p><p className="mt-0.5 text-xs text-muted">{features.filter((row) => row.app.id === group.app.id).length} saved funnels</p></div></div></td>
                   <td className="px-5 py-4 text-sm tabular-nums text-secondary">{date ? new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—"}</td>
@@ -503,7 +494,7 @@ export function FunnelsPage(props: Props) {
                     </div>
                   </div>)}</div>
                 </div></td></tr>}
-              </React.Fragment>;
+              </Fragment>;
             })}</tbody>
           </table></div>}
       </Card>
@@ -522,10 +513,10 @@ export function FunnelsPage(props: Props) {
             <div><div className="mb-2 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">GA4 Events</label><span className="rounded-full bg-surface-soft px-2.5 py-1 text-[11px] font-semibold tabular-nums text-secondary">{inputEvents.length} events</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-2 text-xs leading-5 text-muted">Add 1–500 events. Blank lines are ignored, original event spelling is preserved, and duplicate detection is case-insensitive.</p></div>
 
             {(validated || duplicateEvents.length > 0) && <div className="animate-rise overflow-hidden rounded-xl border border-line bg-surface">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Check size={16} /></span><div><p className="text-sm font-semibold text-primary">Event Validation</p><p className="text-[11px] text-secondary">{validated ? "Review matching and missing GA4 events." : "Duplicate event names need attention."}</p></div></div><span className={"rounded-full px-2.5 py-1 text-[10px] font-semibold " + (duplicateEvents.length ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300")}>{duplicateEvents.length ? "Needs attention" : "Validation complete"}</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Check size={16} /></span><div><p className="text-sm font-semibold text-primary">Event Validation</p><p className="text-[11px] text-secondary">{validated ? "Review matching and missing GA4 events." : "Duplicate event names need attention."}</p></div></div><span className={"rounded-full px-2.5 py-1 text-[10px] font-semibold " + (duplicateEvents.length ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300")}>{duplicateEvents.length ? "Needs attention" : knownEvents ? "Validation complete" : "Not validated"}</span></div>
               <div className="grid grid-cols-3 gap-2 p-3 sm:gap-3 sm:p-4">
-                <div className="rounded-lg bg-emerald-50/80 p-3 dark:bg-emerald-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Matched</p><p className="mt-1 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{matchedEvents.length}</p></div>
-                <div className="rounded-lg bg-amber-50/80 p-3 dark:bg-amber-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Not found</p><p className="mt-1 text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{missingEvents.length}</p></div>
+                <div className="rounded-lg bg-emerald-50/80 p-3 dark:bg-emerald-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Matched</p><p className="mt-1 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{knownEvents ? matchedEvents.length : "—"}</p></div>
+                <div className="rounded-lg bg-amber-50/80 p-3 dark:bg-amber-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Not found</p><p className="mt-1 text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{knownEvents ? missingEvents.length : "—"}</p></div>
                 <div className="rounded-lg bg-rose-50/80 p-3 dark:bg-rose-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Duplicates</p><p className="mt-1 text-xl font-bold tabular-nums text-rose-700 dark:text-rose-300">{duplicateEvents.length}</p></div>
               </div>
               {duplicateEvents.length > 0 && <div className="mx-3 mb-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200"><p className="font-semibold">Duplicate event names (case-insensitive)</p><p className="mt-1">{duplicateEvents.join(", ")}. Remove one occurrence of each duplicate before saving.</p></div>}
@@ -536,7 +527,7 @@ export function FunnelsPage(props: Props) {
                   const duplicate = duplicateEvents.some((item) => item.toLocaleLowerCase() === eventName.toLocaleLowerCase());
                   return <li key={eventName + "-" + index} className="flex items-center gap-2 px-4 py-2.5 transition-colors hover:bg-surface-soft/60">
                     <span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span>
-                    <span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (duplicate ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : matched ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300")}>{duplicate ? "Duplicate" : matched ? "Matched" : "Not found"}</span>
+                    <span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (duplicate ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : matched ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300")}>{duplicate ? "Duplicate" : !knownEvents ? "Not validated" : matched ? "Matched" : "Not found"}</span>
                     <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " up"} disabled={index === 0} onClick={() => reorderEvents(index, -1)}><ArrowUp size={13} /></button>
                     <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " down"} disabled={index === uniqueEvents.length - 1} onClick={() => reorderEvents(index, 1)}><ArrowDown size={13} /></button>
                     <button type="button" className="rounded p-1 text-muted transition hover:bg-rose-50 hover:text-rose-600" aria-label={"Remove " + eventName} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button>
