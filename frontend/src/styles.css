@@ -187,3 +187,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   .anim-rise, .anim-row, .anim-pop, .anim-chip, .bar-fill, .skeleton::after, .metric-card.is-updating::after, .live-dot { animation: none !important; }
 }
+
+.heat-cell { transition: background-color .5s ease; }
