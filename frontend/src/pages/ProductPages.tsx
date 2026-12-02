@@ -90,8 +90,11 @@ function useApplications() {
 
 function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { apps: Application[]; value: string; onChange: (value: string) => void; id: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = apps.find((app) => app.id === value);
+  const needle = query.trim().toLocaleLowerCase();
+  const visibleApps = needle ? apps.filter((app) => `${app.name} ${app.packageName ?? ""}`.toLocaleLowerCase().includes(needle)) : apps;
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: PointerEvent) => {
@@ -101,15 +104,18 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
   return <div ref={rootRef} className="relative">
-    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
+    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => { setOpen((current) => !current); setQuery(""); }} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
       {selected ? <span className="flex min-w-0 items-center gap-2"><span className="[&>*]:!h-7 [&>*]:!w-7 [&>*]:!rounded-md"><IconTile app={selected} size="sm" /></span><span className="truncate text-primary">{selected.name}</span></span> : <span className="text-muted">Select an application</span>}
       <ChevronDown size={15} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
     </button>
-    {open && <div id={`${id}-options`} role="listbox" aria-label="Applications" className="anim-pop absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-xl">
-      {apps.map((app) => <button key={app.id} type="button" role="option" aria-selected={app.id === value} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-soft focus:bg-surface-soft focus:outline-none" onClick={() => { onChange(app.id); setOpen(false); }}>
-        <IconTile app={app} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-primary">{app.name}</span></span>
-      </button>)}
-      {!apps.length && <p className="px-3 py-2 text-xs text-muted">No applications available.</p>}
+    {open && <div className="anim-pop absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-xl">
+      <div className="border-b border-line p-2"><div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }} placeholder="Search applications..." aria-label="Search applications" /></div></div>
+      <div id={`${id}-options`} role="listbox" aria-label="Applications" className="max-h-56 overflow-y-auto p-1">
+        {visibleApps.map((app) => <button key={app.id} type="button" role="option" aria-selected={app.id === value} className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-soft focus:bg-surface-soft focus:outline-none ${app.id === value ? "bg-surface-soft" : ""}`} onClick={() => { onChange(app.id); setOpen(false); }}>
+          <IconTile app={app} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-primary">{app.name}</span></span>
+        </button>)}
+        {!visibleApps.length && <p className="px-3 py-3 text-xs text-muted">{apps.length ? "No matching applications." : "No applications available."}</p>}
+      </div>
     </div>}
   </div>;
 }
@@ -267,11 +273,10 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="relative z-30">
-          <div className="flex items-end gap-3 lg:gap-5">
-            <div className="grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
-                <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
-                <div className="relative" ref={versionRef}>
+        <div className="sticky top-[64px] z-30 bg-app pb-3 pt-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:gap-x-5">
+                <div className="order-1 col-span-2 min-w-0 sm:order-none sm:col-span-1"><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
+                <div className="relative order-3 min-w-0 sm:order-none" ref={versionRef}>
                   <label className="label">App Version</label>
                   <button type="button" className="filter-btn flex h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
                     <span className={version ? "text-primary" : "text-secondary"}>{version || "App Version"}</span>
@@ -288,9 +293,8 @@ export function OverviewPage(props: Props) {
                     </div>
                   </div>}
                 </div>
-                <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
-            </div>
-            {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl text-indigo-600 transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><Download size={20} /></a>}
+                <div className="order-4 col-span-2 min-w-0 sm:order-none sm:col-span-1"><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
+            {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="order-2 grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl text-indigo-600 sm:order-none transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><Download size={20} /></a>}
           </div>
         </div>
         {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
