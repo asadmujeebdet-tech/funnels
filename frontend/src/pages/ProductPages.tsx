@@ -113,12 +113,12 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
   </div>;
 }
 
-function AppIdentity({ app, connected }: { app: Application; connected: boolean }) {
+function AppIdentity({ app }: { app: Application }) {
   const playUrl = app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || "";
-  return <div className="flex min-w-0 items-center gap-3 lg:pr-4">
+  return <div className="flex min-w-0 max-w-full items-center justify-center gap-3">
     <IconTile app={app} size="md" />
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-base font-semibold text-primary">{app.name}</h2><Status connected={connected} /></div>
+    <div className="min-w-0 text-left">
+      <h2 className="truncate text-lg font-semibold text-primary">{app.name}</h2>
       {app.packageName && playUrl && <a className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate font-mono text-xs text-indigo-600 hover:underline" href={playUrl} target="_blank" rel="noreferrer">{app.packageName}<ExternalLink size={11} /></a>}
     </div>
   </div>;
@@ -136,7 +136,7 @@ function formatEngagementTime(seconds: number | null): string {
 
 function heat(value: number, max: number, rgb: string): React.CSSProperties {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
-  return { backgroundColor: `rgba(${rgb},${(0.06 + ratio * 0.42).toFixed(3)})` };
+  return { "--heat": ratio.toFixed(3), "--heat-rgb": rgb } as React.CSSProperties;
 }
 
 function useCountUp(target: number | null, duration = 750) {
@@ -276,11 +276,13 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="relative z-30">
+        <div className="relative z-30 space-y-4">
+          <Card className="relative px-4 py-5 lg:px-5">
+            <div className="flex justify-center px-0 sm:px-24">{app && <AppIdentity app={app} />}</div>
+            {loading && <span className="absolute right-4 top-4 hidden items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600 sm:inline-flex" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
+          </Card>
           <Card className="p-4 lg:p-5">
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">{app && <AppIdentity app={app} connected={props.googleConnected && Boolean(app.ga4PropertyId)} />}{loading && <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}</div>
-              <div className="grid w-full grid-cols-1 items-end gap-3 border-t border-line pt-4 sm:grid-cols-3 lg:gap-5">
+            <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
                 <div className="relative" ref={versionRef}>
                   <label className="label">App Version</label>
@@ -301,8 +303,6 @@ export function OverviewPage(props: Props) {
                 </div>
                 <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
               </div>
-              
-            </div>
           </Card>
         </div>
         {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
@@ -312,7 +312,7 @@ export function OverviewPage(props: Props) {
         <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
           {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} updating={loading} />)}
         </div>
-        <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-1 text-xs text-secondary">Event-level engagement across this application's configured funnels.{data?.timeZone ? ` Dates follow the GA4 property time zone (${data.timeZone}).` : ""}</p></div><span className="text-xs text-muted">{data?.funnels.length ?? 0} funnels</span></div>
+        <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">User Journey</h2></div><span className="text-xs text-muted">{data?.funnels.length ?? 0} funnels</span></div>
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region space-y-4 ${loading ? "is-updating" : ""}`}>
           {data.funnels.map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />)}
         </div>}
@@ -349,19 +349,19 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
       <div className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-5">
         <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronDown size={17} /> : <ChevronUp size={17} />}</button>
         {app ? <IconTile app={app} size="sm" /> : <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={17} /></span>}
-        <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3><p className="mt-0.5 text-[11px] text-muted">{funnel.events.length} ordered events · {funnel.method === "independent" ? "Independent event users (funnel report unavailable)" : "Sequential funnel users (GA4 funnel report)"}</p></div>
+        <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3></div>
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-b border-line px-5 py-2 text-[11px] text-muted"><span className="inline-flex items-center gap-2">Users / Events<span className="text-[10px]">Low</span><span className="h-2 w-24 rounded-full bg-gradient-to-r from-indigo-100 to-indigo-500" /><span className="text-[10px]">High</span></span><span className="inline-flex items-center gap-2">Drop %<span className="h-2 w-3 rounded-sm bg-rose-400" />Loss<span className="h-2 w-3 rounded-sm bg-emerald-400" />Gain</span></div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
+      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => {
-          const cell = "heat-cell w-1/4 px-4 py-3 text-center text-sm tabular-nums text-primary";
+          const cell = "w-1/4 px-4 py-3 text-center text-sm tabular-nums";
           const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
             <td className="w-1/4 px-4 py-3 text-left font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
-            <td className={`${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
-            <td className={`${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
-            <td className={`${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="font-bold text-rose-700 dark:text-rose-300">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="font-bold text-emerald-700 dark:text-emerald-300">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
+            <td className={`heat-cell ${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
+            <td className={`heat-cell ${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
+            <td className={`${dropStyle ? "heat-cell" : "heat-none"} ${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss font-bold">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain font-bold">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
           </tr>;
         })}</tbody>
       </table></div></div></div>
