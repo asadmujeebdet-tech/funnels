@@ -134,6 +134,11 @@ function formatEngagementTime(seconds: number | null): string {
   return `${remainder}s`;
 }
 
+function heat(value: number, max: number, rgb: string): React.CSSProperties {
+  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+  return { backgroundColor: `rgba(${rgb},${(0.06 + ratio * 0.42).toFixed(3)})` };
+}
+
 function useCountUp(target: number | null, duration = 750) {
   const [display, setDisplay] = useState<number | null>(target);
   const from = useRef<number>(0);
@@ -206,6 +211,14 @@ export function OverviewPage(props: Props) {
   useEffect(() => {
     try { sessionStorage.setItem("journey-expanded-funnels", JSON.stringify(expanded)); } catch { /* storage unavailable */ }
   }, [expanded]);
+  const versionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!versionPickerOpen) return;
+    const close = (event: PointerEvent) => { if (event.target instanceof Node && !versionRef.current?.contains(event.target)) setVersionPickerOpen(false); };
+    const esc = (event: KeyboardEvent) => { if (event.key === "Escape") setVersionPickerOpen(false); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
+  }, [versionPickerOpen]);
   const requestSequence = useRef(0);
   const navigate = useNavigate();
   const app = apps.find((item) => item.id === appId);
@@ -263,15 +276,15 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="sticky top-[64px] z-40 -mx-4 bg-app px-4 py-2 sm:-mx-7 sm:px-7">
-          <Card className="border-0 bg-surface/95 p-3 shadow-md backdrop-blur">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-              {app && <AppIdentity app={app} connected={props.googleConnected && Boolean(app.ga4PropertyId)} />}
-              <div className="grid flex-1 grid-cols-1 items-end gap-2.5 sm:grid-cols-3 lg:ml-auto lg:max-w-3xl">
+        <div className="relative z-30">
+          <Card className="p-4 lg:p-5">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">{app && <AppIdentity app={app} connected={props.googleConnected && Boolean(app.ga4PropertyId)} />}{loading && <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}</div>
+              <div className="grid w-full grid-cols-1 items-end gap-3 border-t border-line pt-4 sm:grid-cols-3 lg:gap-5">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
-                <div className="relative">
+                <div className="relative" ref={versionRef}>
                   <label className="label">App Version</label>
-                  <button type="button" className="filter-btn flex w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
+                  <button type="button" className="filter-btn flex h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
                     <span className={version ? "text-primary" : "text-secondary"}>{version || "App Version"}</span>
                     <ChevronDown size={15} className="shrink-0 text-muted" />
                   </button>
@@ -288,7 +301,7 @@ export function OverviewPage(props: Props) {
                 </div>
                 <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
               </div>
-              {loading && <span className="inline-flex items-center gap-1.5 text-[11px] text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
+              
             </div>
           </Card>
         </div>
@@ -317,6 +330,9 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
     return { ...event, drop };
   });
   const maxUsers = Math.max(1, ...rows.map((row) => row.activeUsers));
+  const maxCount = Math.max(1, ...rows.map((row) => row.eventCount));
+  const maxDrop = Math.max(0, ...rows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
+  const maxGain = Math.max(0, ...rows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
   const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
   const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
@@ -336,14 +352,18 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
         <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3><p className="mt-0.5 text-[11px] text-muted">{funnel.events.length} ordered events · {funnel.method === "independent" ? "Independent event users (funnel report unavailable)" : "Sequential funnel users (GA4 funnel report)"}</p></div>
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
+      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 border-b border-line px-5 py-2 text-[11px] text-muted"><span className="inline-flex items-center gap-2">Users / Events<span className="text-[10px]">Low</span><span className="h-2 w-24 rounded-full bg-gradient-to-r from-indigo-100 to-indigo-500" /><span className="text-[10px]">High</span></span><span className="inline-flex items-center gap-2">Drop %<span className="h-2 w-3 rounded-sm bg-rose-400" />Loss<span className="h-2 w-3 rounded-sm bg-emerald-400" />Gain</span></div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
-        <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
-          <td className="w-1/4 px-4 py-3 text-left font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
-          <td className="funnel-row w-1/4 px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary"><span className="users-bar bar-fill" style={{ width: `${Math.max(2, (event.activeUsers / maxUsers) * 100)}%`, "--d": `${i * 45 + 150}ms` } as React.CSSProperties} /><span className="relative">{event.activeUsers.toLocaleString()}</span></td>
-          <td className="w-1/4 px-4 py-3 text-center text-sm font-medium tabular-nums text-primary">{event.eventCount.toLocaleString()}</td>
-          <td className="w-1/4 px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.drop === null ? "—" : event.drop > 0 ? <span className="font-bold text-rose-600 dark:text-rose-400">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="font-bold text-emerald-600 dark:text-emerald-400">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
-        </tr>)}</tbody>
+        <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => {
+          const cell = "heat-cell w-1/4 px-4 py-3 text-center text-sm tabular-nums text-primary";
+          const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
+          return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
+            <td className="w-1/4 px-4 py-3 text-left font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
+            <td className={`${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
+            <td className={`${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
+            <td className={`${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="font-bold text-rose-700 dark:text-rose-300">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="font-bold text-emerald-700 dark:text-emerald-300">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
+          </tr>;
+        })}</tbody>
       </table></div></div></div>
     </Card>
   );
