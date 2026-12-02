@@ -188,4 +188,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .anim-rise, .anim-row, .anim-pop, .anim-chip, .bar-fill, .skeleton::after, .metric-card.is-updating::after, .live-dot { animation: none !important; }
 }
 
-.heat-cell { transition: background-color .5s ease; }
+/* Heatmap cells: colours come from CSS variables so text + tint follow the active theme */
+.heat-cell {
+  color: var(--text-primary);
+  background-color: rgba(var(--heat-rgb, 99, 102, 241), calc(0.06 + var(--heat, 0) * 0.42));
+  transition: background-color .5s ease, color .2s ease;
+}
+[data-theme="dark"] .heat-cell {
+  background-color: rgba(var(--heat-rgb, 99, 102, 241), calc(0.12 + var(--heat, 0) * 0.46));
+}
+.heat-none { color: var(--text-secondary); background-color: transparent; }
+
+.heat-loss { color: #881337; }   /* rose-900 on light tint */
+.heat-gain { color: #064e3b; }   /* emerald-900 on light tint */
+[data-theme="dark"] .heat-loss { color: #fecdd3; }  /* rose-200 on dark tint */
+[data-theme="dark"] .heat-gain { color: #a7f3d0; }  /* emerald-200 on dark tint */
+
+/* Sidebar edge rail (click to collapse / expand) */
+.sidebar-rail { transition: background-color .2s ease, opacity .2s ease; }
+.sidebar-rail:hover { background-color: rgba(129, 140, 248, .55); }
