@@ -25,6 +25,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
+import type React from "react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -103,7 +104,7 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
       {selected ? <span className="flex min-w-0 items-center gap-2"><span className="[&>*]:!h-7 [&>*]:!w-7 [&>*]:!rounded-md"><IconTile app={selected} size="sm" /></span><span className="truncate text-primary">{selected.name}</span></span> : <span className="text-muted">Select an application</span>}
       <ChevronDown size={15} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
     </button>
-    {open && <div id={`${id}-options`} role="listbox" aria-label="Applications" className="absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-xl">
+    {open && <div id={`${id}-options`} role="listbox" aria-label="Applications" className="anim-pop absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-xl">
       {apps.map((app) => <button key={app.id} type="button" role="option" aria-selected={app.id === value} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-soft focus:bg-surface-soft focus:outline-none" onClick={() => { onChange(app.id); setOpen(false); }}>
         <IconTile app={app} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-primary">{app.name}</span></span>
       </button>)}
@@ -133,14 +134,41 @@ function formatEngagementTime(seconds: number | null): string {
   return `${remainder}s`;
 }
 
-function MetricCard({ label, value, icon: Icon, tone }: {
+function useCountUp(target: number | null, duration = 750) {
+  const [display, setDisplay] = useState<number | null>(target);
+  const from = useRef<number>(0);
+  useEffect(() => {
+    if (target === null || !Number.isFinite(target)) { setDisplay(null); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setDisplay(target); from.current = target; return; }
+    const start = from.current;
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const value = start + (target - start) * eased;
+      from.current = value;
+      setDisplay(value);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return display;
+}
+
+function MetricCard({ label, raw, format, icon: Icon, tone, index = 0, updating = false }: {
   label: string;
-  value: string;
+  raw: number | null;
+  format: (value: number) => string;
+  index?: number;
+  updating?: boolean;
   icon: typeof Users;
   tone: "blue" | "violet" | "rose" | "green" | "amber" | "cyan";
 }) {
   const tones = { blue: "bg-blue-50 text-blue-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", cyan: "bg-cyan-50 text-cyan-600" };
-  return <section className="rounded-2xl border border-line bg-surface p-4 shadow-card"><div className="flex items-start gap-2.5"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tones[tone]}`}><Icon size={16} aria-hidden="true" /></span><p className="min-h-8 text-sm font-bold leading-5 text-slate-900 dark:text-white">{label}</p></div><p className="mt-3 truncate text-center text-2xl font-semibold tabular-nums tracking-tight text-primary">{value}</p></section>;
+  const shown = useCountUp(raw);
+  return <section style={{ "--d": `${index * 70}ms` } as React.CSSProperties} className={`metric-card anim-rise rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5 ${updating ? "is-updating" : ""}`}><div className="flex items-start gap-2.5"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span><p className="min-h-9 text-[13px] font-semibold leading-[18px] text-secondary">{label}</p></div><p className="mt-4 truncate text-3xl font-semibold tabular-nums tracking-tight text-primary">{shown === null ? "—" : format(shown)}</p></section>;
 }
 
 const EMPTY_METRICS: OverviewMetrics = {
@@ -169,6 +197,7 @@ export function OverviewPage(props: Props) {
   const [startDate, setStartDate] = useState(daysAgo(30));
   const [endDate, setEndDate] = useState(daysAgo(1));
   const [data, setData] = useState<OverviewData | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
@@ -203,6 +232,7 @@ export function OverviewPage(props: Props) {
       const response = await services.overview(appId, startDate, endDate, version, country);
       if (requestId !== requestSequence.current) return;
       setData(response);
+      setDataVersion((v) => v + 1);
       setError("");
     } catch (loadError) {
       if (requestId !== requestSequence.current) return;
@@ -216,13 +246,15 @@ export function OverviewPage(props: Props) {
 
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
+  const perActive = metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null;
+  const int = (n: number) => metricNumber(Math.round(n));
   const cards = [
-    { label: "Active Users", value: metricNumber(metrics.activeUsers), icon: Users, tone: "blue" as const },
-    { label: "New Users", value: metricNumber(metrics.newUsers), icon: UserPlus, tone: "violet" as const },
-    { label: "Crash-affected Users", value: metricNumber(metrics.crashAffectedUsers), icon: Bug, tone: "rose" as const },
-    { label: "Average engagement time per active user", value: formatEngagementTime(metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null), icon: Clock3, tone: "amber" as const },
-    { label: "Engaged sessions per active user", value: metricNumber(metrics.engagedSessionsPerActiveUser, 2), icon: Activity, tone: "cyan" as const },
-    { label: "Average engagement time per session", value: formatEngagementTime(metrics.averageEngagementTimePerSession), icon: Timer, tone: "violet" as const },
+    { label: "Active Users", raw: metrics.activeUsers, format: int, icon: Users, tone: "blue" as const },
+    { label: "New Users", raw: metrics.newUsers, format: int, icon: UserPlus, tone: "violet" as const },
+    { label: "Crash-affected Users", raw: metrics.crashAffectedUsers, format: int, icon: Bug, tone: "rose" as const },
+    { label: "Avg engagement time / active user", raw: perActive, format: formatEngagementTime, icon: Clock3, tone: "amber" as const },
+    { label: "Engaged sessions / active user", raw: metrics.engagedSessionsPerActiveUser, format: (n: number) => metricNumber(n, 2), icon: Activity, tone: "cyan" as const },
+    { label: "Avg engagement time / session", raw: metrics.averageEngagementTimePerSession, format: formatEngagementTime, icon: Timer, tone: "violet" as const },
   ];
 
   if (appsLoading && !apps.length) return <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}><div className="skeleton h-10 w-64" /><div className="mt-5 grid gap-3 md:grid-cols-3">{[1, 2, 3].map((x) => <div key={x} className="skeleton h-28" />)}</div></AppShell>;
@@ -239,11 +271,11 @@ export function OverviewPage(props: Props) {
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
                 <div className="relative">
                   <label className="label">App Version</label>
-                  <button type="button" className="flex w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
+                  <button type="button" className="filter-btn flex w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
                     <span className={version ? "text-primary" : "text-secondary"}>{version || "App Version"}</span>
                     <ChevronDown size={15} className="shrink-0 text-muted" />
                   </button>
-                  {versionPickerOpen && <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
+                  {versionPickerOpen && <div className="anim-pop absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
                     <div className="border-b border-line p-2.5">
                       <div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={versionSearch} onChange={(event) => setVersionSearch(event.target.value)} placeholder="Search app versions..." aria-label="Search app versions" /></div>
                     </div>
@@ -256,19 +288,20 @@ export function OverviewPage(props: Props) {
                 </div>
                 <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
               </div>
-              {loading && <span className="inline-flex items-center gap-1.5 text-[11px] text-indigo-600" role="status"><RefreshCw size={12} className="animate-spin" />Updating</span>}
+              {loading && <span className="inline-flex items-center gap-1.5 text-[11px] text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
             </div>
           </Card>
         </div>
+        {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
         {loading && <div className="filter-loading-track" role="status" aria-label="Updating analytics"><span /></div>}
         {!props.googleConnected && <Alert kind="info">Connect Google Analytics to load actual GA4 metrics. Analytics values are not replaced with sample data.</Alert>}
         {props.googleConnected && app && !app.ga4PropertyId && <Alert kind="info">Set and test a GA4 Property ID for this app in Manage Apps before loading metrics.</Alert>}
-        <div className={`mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 ${loading ? "opacity-75" : "opacity-100"} transition-opacity duration-200`} aria-busy={loading}>
-          {cards.map((item) => <MetricCard key={item.label} {...item} value={loading && !data ? "…" : item.value} />)}
+        <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
+          {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} updating={loading} />)}
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-1 text-xs text-secondary">Event-level engagement across this application's configured funnels.{data?.timeZone ? ` Dates follow the GA4 property time zone (${data.timeZone}).` : ""}</p></div><span className="text-xs text-muted">{data?.funnels.length ?? 0} funnels</span></div>
-        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className="space-y-4">
-          {data.funnels.map((funnel) => <FunnelSection key={funnel.id} app={app} funnel={funnel} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />)}
+        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region space-y-4 ${loading ? "is-updating" : ""}`}>
+          {data.funnels.map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />)}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
       </>}
@@ -277,12 +310,13 @@ export function OverviewPage(props: Props) {
 }
 
 type FunnelSummary = OverviewData["funnels"][number];
-const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit }: { app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
+const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0 }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
   const rows = funnel.events.map((event, position) => {
     const previous = funnel.events[position - 1];
     const drop = position === 0 || !previous || previous.activeUsers === 0 ? null : event.dropPercentage;
     return { ...event, drop };
   });
+  const maxUsers = Math.max(1, ...rows.map((row) => row.activeUsers));
   const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
   const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
@@ -302,15 +336,15 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
         <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3><p className="mt-0.5 text-[11px] text-muted">{funnel.events.length} ordered events · {funnel.method === "independent" ? "Independent event users (funnel report unavailable)" : "Sequential funnel users (GA4 funnel report)"}</p></div>
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      {expanded && <div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
+      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
-        <tbody className="divide-y divide-line">{sortedRows.map((event) => <tr key={`${funnel.id}-${event.eventName}`} className="transition-colors duration-150 hover:bg-surface-soft">
+        <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
           <td className="w-1/4 px-4 py-3 text-left font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
-          <td className="w-1/4 px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.activeUsers.toLocaleString()}</td>
+          <td className="funnel-row w-1/4 px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary"><span className="users-bar bar-fill" style={{ width: `${Math.max(2, (event.activeUsers / maxUsers) * 100)}%`, "--d": `${i * 45 + 150}ms` } as React.CSSProperties} /><span className="relative">{event.activeUsers.toLocaleString()}</span></td>
           <td className="w-1/4 px-4 py-3 text-center text-sm font-medium tabular-nums text-primary">{event.eventCount.toLocaleString()}</td>
           <td className="w-1/4 px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.drop === null ? "—" : event.drop > 0 ? <span className="font-bold text-rose-600 dark:text-rose-400">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="font-bold text-emerald-600 dark:text-emerald-400">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></div></div></div>
     </Card>
   );
 };
