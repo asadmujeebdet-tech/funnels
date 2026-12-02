@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
+  Download,
   ExternalLink,
     ImagePlus,
   Layers,
@@ -110,17 +111,6 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
       </button>)}
       {!apps.length && <p className="px-3 py-2 text-xs text-muted">No applications available.</p>}
     </div>}
-  </div>;
-}
-
-function AppIdentity({ app }: { app: Application }) {
-  const playUrl = app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || "";
-  return <div className="flex min-w-0 max-w-full items-center justify-center gap-3">
-    <IconTile app={app} size="md" />
-    <div className="min-w-0 text-left">
-      <h2 className="truncate text-lg font-semibold text-primary">{app.name}</h2>
-      {app.packageName && playUrl && <a className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate font-mono text-xs text-indigo-600 hover:underline" href={playUrl} target="_blank" rel="noreferrer">{app.packageName}<ExternalLink size={11} /></a>}
-    </div>
   </div>;
 }
 
@@ -257,6 +247,7 @@ export function OverviewPage(props: Props) {
   useRegisterRefresh(() => loadAnalytics(true), [loadAnalytics]);
   useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
 
+  const playStoreUrl = app?.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app?.appUrl || "";
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
   const perActive = metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null;
@@ -276,13 +267,9 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="relative z-30 space-y-4">
-          <Card className="relative px-4 py-5 lg:px-5">
-            <div className="flex justify-center px-0 sm:px-24">{app && <AppIdentity app={app} />}</div>
-            {loading && <span className="absolute right-4 top-4 hidden items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600 sm:inline-flex" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
-          </Card>
-          <Card className="p-4 lg:p-5">
-            <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
+        <div className="relative z-30">
+          <div className="flex items-end gap-3 lg:gap-5">
+            <div className="grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
                 <div className="relative" ref={versionRef}>
                   <label className="label">App Version</label>
@@ -302,8 +289,9 @@ export function OverviewPage(props: Props) {
                   </div>}
                 </div>
                 <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
-              </div>
-          </Card>
+            </div>
+            {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl text-indigo-600 transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><Download size={20} /></a>}
+          </div>
         </div>
         {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
         {loading && <div className="filter-loading-track" role="status" aria-label="Updating analytics"><span /></div>}
