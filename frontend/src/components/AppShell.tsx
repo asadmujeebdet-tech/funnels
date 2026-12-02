@@ -73,7 +73,7 @@ export function AppShell({ profile, googleConnected = false, children }: Props) 
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {googleConnected
-              ? <span className="hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
+              ? <span className="hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
               : <a href="/api/v1/auth/google" className="inline-flex items-center rounded-lg bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 sm:px-3.5">Connect Google Analytics</a>}
             <button onClick={() => void refresh()} disabled={refreshing} className="button-secondary !px-2.5 !py-2 text-xs sm:!px-3.5" aria-label="Refresh data">
               <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} /><span className="hidden sm:inline">{refreshing ? "Refreshing…" : "Refresh Data"}</span>
@@ -85,7 +85,7 @@ export function AppShell({ profile, googleConnected = false, children }: Props) 
             <ChevronDown size={14} className="hidden text-muted sm:block" />
           </div>
         </header>
-        <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8 sm:py-9">{children}</main>
+        <main key={location.pathname} className="app-main anim-rise mx-auto max-w-[1680px] px-4 py-6 sm:px-8 sm:py-9">{children}</main>
       </div>
       {toastMessage && <div role={toastMessage.kind === "error" ? "alert" : "status"} className={`fixed right-4 top-[82px] z-[70] max-w-[min(90vw,440px)] rounded-lg border px-4 py-3 text-sm shadow-lg ${toastMessage.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{toastMessage.message}</div>}
     </div>
