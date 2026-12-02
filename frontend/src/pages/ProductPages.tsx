@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
-  Download,
   ExternalLink,
     ImagePlus,
   Layers,
@@ -118,6 +117,15 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
       </div>
     </div>}
   </div>;
+}
+
+function PlayStoreIcon({ size = 22 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+    <polygon points="60,24 60,488 290,256" fill="#00A0FF" />
+    <polygon points="60,24 290,256 385,205" fill="#00E676" />
+    <polygon points="60,488 290,256 385,307" fill="#FF3A44" />
+    <polygon points="385,205 290,256 385,307 470,256" fill="#FFC400" />
+  </svg>;
 }
 
 function formatEngagementTime(seconds: number | null): string {
@@ -294,7 +302,7 @@ export function OverviewPage(props: Props) {
                   </div>}
                 </div>
                 <div className="order-4 col-span-2 min-w-0 sm:order-none sm:col-span-1"><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
-            {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="order-2 grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl text-indigo-600 sm:order-none transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><Download size={20} /></a>}
+            {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="order-2 grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl text-indigo-600 sm:order-none transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><PlayStoreIcon /></a>}
           </div>
         </div>
         {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
