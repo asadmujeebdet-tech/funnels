@@ -3,28 +3,30 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Activity,
   Bug,
   Check,
   Clock3,
   ChevronDown,
   ChevronUp,
   CircleAlert,
-  Copy,
   ExternalLink,
     ImagePlus,
   Layers,
+  GripVertical,
   Pencil,
   Plus,
-  Percent,
   RefreshCw,
   Search,
+  Timer,
   Trash2,
   UserPlus,
   Users,
   Workflow,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type React from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
@@ -87,8 +89,11 @@ function useApplications() {
 
 function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { apps: Application[]; value: string; onChange: (value: string) => void; id: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = apps.find((app) => app.id === value);
+  const needle = query.trim().toLocaleLowerCase();
+  const visibleApps = needle ? apps.filter((app) => `${app.name} ${app.packageName ?? ""}`.toLocaleLowerCase().includes(needle)) : apps;
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: PointerEvent) => {
@@ -98,28 +103,29 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
   return <div ref={rootRef} className="relative">
-    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
+    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => { setOpen((current) => !current); setQuery(""); }} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
       {selected ? <span className="flex min-w-0 items-center gap-2"><span className="[&>*]:!h-7 [&>*]:!w-7 [&>*]:!rounded-md"><IconTile app={selected} size="sm" /></span><span className="truncate text-primary">{selected.name}</span></span> : <span className="text-muted">Select an application</span>}
       <ChevronDown size={15} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
     </button>
-    {open && <div id={`${id}-options`} role="listbox" aria-label="Applications" className="absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-xl">
-      {apps.map((app) => <button key={app.id} type="button" role="option" aria-selected={app.id === value} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-soft focus:bg-surface-soft focus:outline-none" onClick={() => { onChange(app.id); setOpen(false); }}>
-        <IconTile app={app} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-primary">{app.name}</span></span>
-      </button>)}
-      {!apps.length && <p className="px-3 py-2 text-xs text-muted">No applications available.</p>}
+    {open && <div className="anim-pop absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-xl">
+      <div className="border-b border-line p-2"><div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }} placeholder="Search applications..." aria-label="Search applications" /></div></div>
+      <div id={`${id}-options`} role="listbox" aria-label="Applications" className="max-h-56 overflow-y-auto p-1">
+        {visibleApps.map((app) => <button key={app.id} type="button" role="option" aria-selected={app.id === value} className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-soft focus:bg-surface-soft focus:outline-none ${app.id === value ? "bg-surface-soft" : ""}`} onClick={() => { onChange(app.id); setOpen(false); }}>
+          <IconTile app={app} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-primary">{app.name}</span></span>
+        </button>)}
+        {!visibleApps.length && <p className="px-3 py-3 text-xs text-muted">{apps.length ? "No matching applications." : "No applications available."}</p>}
+      </div>
     </div>}
   </div>;
 }
 
-function AppIdentity({ app, connected }: { app: Application; connected: boolean }) {
-  const playUrl = app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || "";
-  return <div className="flex min-w-0 items-center gap-3 lg:pr-4">
-    <IconTile app={app} size="md" />
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-base font-semibold text-primary">{app.name}</h2><Status connected={connected} /></div>
-      {app.packageName && playUrl && <a className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate font-mono text-xs text-indigo-600 hover:underline" href={playUrl} target="_blank" rel="noreferrer">{app.packageName}<ExternalLink size={11} /></a>}
-    </div>
-  </div>;
+function PlayStoreIcon({ size = 20 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path fill="#FFD500" d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594z" />
+    <path fill="#00A0FF" d="M1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924z" />
+    <path fill="#00E676" d="M13.544 10.989l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973z" />
+    <path fill="#FF3A44" d="M13.544 13.056l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z" />
+  </svg>;
 }
 
 function formatEngagementTime(seconds: number | null): string {
@@ -132,15 +138,46 @@ function formatEngagementTime(seconds: number | null): string {
   return `${remainder}s`;
 }
 
-function MetricCard({ label, value, note, icon: Icon, tone }: {
+function heat(value: number, max: number, rgb: string): React.CSSProperties {
+  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+  return { "--heat": ratio.toFixed(3), "--heat-rgb": rgb } as React.CSSProperties;
+}
+
+function useCountUp(target: number | null, duration = 750) {
+  const [display, setDisplay] = useState<number | null>(target);
+  const from = useRef<number>(0);
+  useEffect(() => {
+    if (target === null || !Number.isFinite(target)) { setDisplay(null); return; }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setDisplay(target); from.current = target; return; }
+    const start = from.current;
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const value = start + (target - start) * eased;
+      from.current = value;
+      setDisplay(value);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return display;
+}
+
+function MetricCard({ label, raw, format, icon: Icon, tone, index = 0, updating = false }: {
   label: string;
-  value: string;
-  note: string;
+  raw: number | null;
+  format: (value: number) => string;
+  index?: number;
+  updating?: boolean;
   icon: typeof Users;
   tone: "blue" | "violet" | "rose" | "green" | "amber" | "cyan";
 }) {
   const tones = { blue: "bg-blue-50 text-blue-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", cyan: "bg-cyan-50 text-cyan-600" };
-  return <section className="rounded-2xl border border-line bg-surface p-4 shadow-card"><div className="flex items-center gap-2.5"><span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tones[tone]}`}><Icon size={16} aria-hidden="true" /></span><p className="truncate text-xs font-medium text-secondary">{label}</p></div><p className="mt-3 truncate text-2xl font-semibold tabular-nums tracking-tight text-primary">{value}</p>{note && <p className="mt-1 truncate text-xs text-muted">{note}</p>}</section>;
+  const shown = useCountUp(raw);
+  return <section style={{ "--d": `${index * 70}ms` } as React.CSSProperties} className={`metric-card anim-rise rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5 ${updating ? "is-updating" : ""}`}><div className="flex items-start gap-2.5"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span><p className="min-h-9 text-[13px] font-semibold leading-[18px] text-secondary">{label}</p></div><p className="mt-4 truncate text-3xl font-semibold tabular-nums tracking-tight text-primary">{shown === null ? "—" : format(shown)}</p></section>;
 }
 
 const EMPTY_METRICS: OverviewMetrics = {
@@ -150,6 +187,8 @@ const EMPTY_METRICS: OverviewMetrics = {
   engagementRate: null,
   userEngagementDuration: null,
   sessionsPerActiveUser: null,
+  engagedSessionsPerActiveUser: null,
+  averageEngagementTimePerSession: null,
 };
 
 function metricNumber(value: number | null, digits = 0): string {
@@ -161,10 +200,13 @@ export function OverviewPage(props: Props) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [appId, setAppId] = useState(searchParams.get("app") ?? "");
   const [version, setVersion] = useState("");
+  const [versionPickerOpen, setVersionPickerOpen] = useState(false);
+  const [versionSearch, setVersionSearch] = useState("");
   const [country, setCountry] = useState("");
   const [startDate, setStartDate] = useState(daysAgo(30));
   const [endDate, setEndDate] = useState(daysAgo(1));
   const [data, setData] = useState<OverviewData | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
@@ -173,6 +215,14 @@ export function OverviewPage(props: Props) {
   useEffect(() => {
     try { sessionStorage.setItem("journey-expanded-funnels", JSON.stringify(expanded)); } catch { /* storage unavailable */ }
   }, [expanded]);
+  const versionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!versionPickerOpen) return;
+    const close = (event: PointerEvent) => { if (event.target instanceof Node && !versionRef.current?.contains(event.target)) setVersionPickerOpen(false); };
+    const esc = (event: KeyboardEvent) => { if (event.key === "Escape") setVersionPickerOpen(false); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
+  }, [versionPickerOpen]);
   const requestSequence = useRef(0);
   const navigate = useNavigate();
   const app = apps.find((item) => item.id === appId);
@@ -199,6 +249,7 @@ export function OverviewPage(props: Props) {
       const response = await services.overview(appId, startDate, endDate, version, country);
       if (requestId !== requestSequence.current) return;
       setData(response);
+      setDataVersion((v) => v + 1);
       setError("");
     } catch (loadError) {
       if (requestId !== requestSequence.current) return;
@@ -210,13 +261,18 @@ export function OverviewPage(props: Props) {
   useRegisterRefresh(() => loadAnalytics(true), [loadAnalytics]);
   useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
 
+  const playStoreUrl = app?.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app?.appUrl || "";
   const metrics = data?.metrics ?? EMPTY_METRICS;
+  const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
+  const perActive = metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null;
+  const int = (n: number) => metricNumber(Math.round(n));
   const cards = [
-    { label: "Active Users", value: metricNumber(metrics.activeUsers), note: "Selected period", icon: Users, tone: "blue" as const },
-    { label: "New Users", value: metricNumber(metrics.newUsers), note: "Selected period", icon: UserPlus, tone: "violet" as const },
-    { label: "Crash-affected Users", value: metricNumber(metrics.crashAffectedUsers), note: "GA4 crash reports", icon: Bug, tone: "rose" as const },
-    { label: "Engagement Rate", value: metrics.engagementRate === null ? "—" : `${(metrics.engagementRate * 100).toFixed(1)}%`, note: "Engaged sessions / sessions", icon: Percent, tone: "green" as const },
-    { label: "Average Engagement Time", value: formatEngagementTime(metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null), note: "Per active user", icon: Clock3, tone: "amber" as const },
+    { label: "Active Users", raw: metrics.activeUsers, format: int, icon: Users, tone: "blue" as const },
+    { label: "New Users", raw: metrics.newUsers, format: int, icon: UserPlus, tone: "violet" as const },
+    { label: "Crash-affected Users", raw: metrics.crashAffectedUsers, format: int, icon: Bug, tone: "rose" as const },
+    { label: "Avg engagement time / active user", raw: perActive, format: formatEngagementTime, icon: Clock3, tone: "amber" as const },
+    { label: "Engaged sessions / active user", raw: metrics.engagedSessionsPerActiveUser, format: (n: number) => metricNumber(n, 2), icon: Activity, tone: "cyan" as const },
+    { label: "Avg engagement time / session", raw: metrics.averageEngagementTimePerSession, format: formatEngagementTime, icon: Timer, tone: "violet" as const },
   ];
 
   if (appsLoading && !apps.length) return <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}><div className="skeleton h-10 w-64" /><div className="mt-5 grid gap-3 md:grid-cols-3">{[1, 2, 3].map((x) => <div key={x} className="skeleton h-28" />)}</div></AppShell>;
@@ -225,27 +281,40 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="sticky top-[64px] z-40 -mx-4 bg-app px-4 py-2 sm:-mx-7 sm:px-7">
-          <Card className="border-0 bg-surface/95 p-3 shadow-md backdrop-blur">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-              {app && <AppIdentity app={app} connected={props.googleConnected && Boolean(app.ga4PropertyId)} />}
-              <div className="grid flex-1 grid-cols-1 items-end gap-2.5 sm:grid-cols-3 lg:ml-auto lg:max-w-3xl">
-                <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
-                <div><label className="label" htmlFor="overview-version">App version</label><select id="overview-version" className="field" value={version} onChange={(event) => setVersion(event.target.value)}><option value="">All versions</option>{(data?.appVersions ?? []).map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-                <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
-              </div>
-              {loading && <span className="inline-flex items-center gap-1.5 text-[11px] text-indigo-600" role="status"><RefreshCw size={12} className="animate-spin" />Updating</span>}
-            </div>
-          </Card>
+        <div className="sticky top-[64px] z-30 bg-app pb-3 pt-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:gap-x-5">
+                <div className="order-1 col-span-2 min-w-0 sm:order-none sm:col-span-1"><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
+                <div className="relative order-3 min-w-0 sm:order-none" ref={versionRef}>
+                  <label className="label">App Version</label>
+                  <button type="button" className="filter-btn flex h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
+                    <span className={version ? "text-primary" : "text-secondary"}>{version || "App Version"}</span>
+                    <ChevronDown size={15} className="shrink-0 text-muted" />
+                  </button>
+                  {versionPickerOpen && <div className="anim-pop absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
+                    <div className="border-b border-line p-2.5">
+                      <div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={versionSearch} onChange={(event) => setVersionSearch(event.target.value)} placeholder="Search app versions..." aria-label="Search app versions" /></div>
+                    </div>
+                    <div className="max-h-56 overflow-y-auto p-1" role="listbox" aria-label="App versions">
+                      <button type="button" className={`w-full rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${!version ? "font-semibold text-indigo-600" : "text-primary"}`} onClick={() => { setVersion(""); setVersionPickerOpen(false); }}>All versions</button>
+                      {filteredVersions.map((item) => <button key={item} type="button" role="option" aria-selected={version === item} className={`w-full rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${version === item ? "font-semibold text-indigo-600" : "text-primary"}`} onClick={() => { setVersion(item); setVersionPickerOpen(false); }}>{item}</button>)}
+                      {!filteredVersions.length && <p className="px-3 py-3 text-xs text-muted">No matching app versions.</p>}
+                    </div>
+                  </div>}
+                </div>
+                <div className="order-4 col-span-2 min-w-0 sm:order-none sm:col-span-1"><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
+            {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="filter-btn order-2 inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 sm:order-none" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><PlayStoreIcon /><span className="hidden lg:inline">Google Play</span></a>}
+          </div>
         </div>
+        {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
+        {loading && <div className="filter-loading-track" role="status" aria-label="Updating analytics"><span /></div>}
         {!props.googleConnected && <Alert kind="info">Connect Google Analytics to load actual GA4 metrics. Analytics values are not replaced with sample data.</Alert>}
         {props.googleConnected && app && !app.ga4PropertyId && <Alert kind="info">Set and test a GA4 Property ID for this app in Manage Apps before loading metrics.</Alert>}
-        <div className={`mt-4 grid grid-cols-2 gap-3 xl:grid-cols-5 ${loading ? "opacity-75" : "opacity-100"} transition-opacity duration-200`} aria-busy={loading}>
-          {cards.map((item) => <MetricCard key={item.label} {...item} value={loading && !data ? "…" : item.value} />)}
+        <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
+          {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} updating={loading} />)}
         </div>
-        <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-1 text-xs text-secondary">Event-level engagement across this application's configured funnels.{data?.timeZone ? ` Dates follow the GA4 property time zone (${data.timeZone}).` : ""}</p></div><span className="text-xs text-muted">{data?.funnels.length ?? 0} funnels</span></div>
-        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className="space-y-4">
-          {data.funnels.map((funnel) => <FunnelSection key={funnel.id} app={app} funnel={funnel} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />)}
+        <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">User Journey</h2></div><span className="text-xs text-muted">{data?.funnels.length ?? 0} funnels</span></div>
+        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region space-y-4 ${loading ? "is-updating" : ""}`}>
+          {data.funnels.map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />)}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
       </>}
@@ -254,17 +323,21 @@ export function OverviewPage(props: Props) {
 }
 
 type FunnelSummary = OverviewData["funnels"][number];
-const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit }: { app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
+const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0 }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
   const rows = funnel.events.map((event, position) => {
     const previous = funnel.events[position - 1];
     const drop = position === 0 || !previous || previous.activeUsers === 0 ? null : event.dropPercentage;
-    return { ...event, position, drop };
+    return { ...event, drop };
   });
+  const maxUsers = Math.max(1, ...rows.map((row) => row.activeUsers));
+  const maxCount = Math.max(1, ...rows.map((row) => row.eventCount));
+  const maxDrop = Math.max(0, ...rows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
+  const maxGain = Math.max(0, ...rows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
   const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
   const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
   const sortHeader = (key: "activeUsers" | "eventCount", label: string) => (
-    <th className="w-[18%] px-4 py-3.5 text-center font-bold" aria-sort={sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+    <th className="w-1/4 px-4 py-3.5 text-center font-bold" aria-sort={sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => toggleSort(key)} className="inline-flex items-center gap-1.5 uppercase hover:text-primary" title={`Sort by ${label}`}>
         {label}
         {sort?.key === key ? (sort.dir === "asc" ? <ArrowUp size={13} className="text-indigo-600" /> : <ArrowDown size={13} className="text-indigo-600" />) : <ArrowDown size={13} className="opacity-30" />}
@@ -276,19 +349,22 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
       <div className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-5">
         <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronDown size={17} /> : <ChevronUp size={17} />}</button>
         {app ? <IconTile app={app} size="sm" /> : <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={17} /></span>}
-        <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3><p className="mt-0.5 text-[11px] text-muted">{funnel.events.length} ordered events · {funnel.method === "independent" ? "Independent event users (funnel report unavailable)" : "Sequential funnel users (GA4 funnel report)"}</p></div>
+        <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3></div>
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      {expanded && <div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
-        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-16 px-4 py-3.5 font-bold">Step</th><th className="px-4 py-3.5 font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-[18%] px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
-        <tbody className="divide-y divide-line">{sortedRows.map((event) => <tr key={`${funnel.id}-${event.eventName}`} className="transition-colors duration-150 hover:bg-surface-soft">
-          <td className="px-4 py-3 text-sm font-semibold tabular-nums text-secondary">{String(event.position + 1).padStart(2, "0")}</td>
-          <td className="px-4 py-3 font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
-          <td className="px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.activeUsers.toLocaleString()}</td>
-          <td className="px-4 py-3 text-center text-sm font-medium tabular-nums text-primary">{event.eventCount.toLocaleString()}</td>
-          <td className="px-4 py-3 text-center text-sm font-semibold tabular-nums text-primary">{event.drop === null ? "—" : event.drop > 0 ? <span className="font-bold text-rose-600 dark:text-rose-400">{`-${event.drop.toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
-        </tr>)}</tbody>
-      </table></div>}
+      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
+        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
+        <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => {
+          const cell = "w-1/4 px-4 py-3 text-center text-sm tabular-nums";
+          const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
+          return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
+            <td className="w-1/4 px-4 py-3 text-left font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
+            <td className={`heat-cell ${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
+            <td className={`heat-cell ${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
+            <td className={`${dropStyle ? "heat-cell" : "heat-none"} ${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss font-bold">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain font-bold">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
+          </tr>;
+        })}</tbody>
+      </table></div></div></div>
     </Card>
   );
 };
@@ -308,15 +384,30 @@ export function FunnelsPage(props: Props) {
   const [knownEvents, setKnownEvents] = useState<string[] | null>(null);
   const [validated, setValidated] = useState(false);
   const [editing, setEditing] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({});
+  const [reordering, setReordering] = useState("");
+  const [draggingFunnelId, setDraggingFunnelId] = useState("");
+  const [dragOverFunnelId, setDragOverFunnelId] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useWorkspace();
   const app = apps.find((item) => item.id === appId);
   const inputEvents = useMemo(() => eventText.split(/\r?\n/).map((event) => event.trim()).filter(Boolean), [eventText]);
-  const uniqueEvents = useMemo(() => [...new Set(inputEvents)], [inputEvents]);
-  const duplicateEvents = useMemo(() => [...new Set(inputEvents.filter((event, index) => inputEvents.indexOf(event) !== index))], [inputEvents]);
-  const missingEvents = knownEvents ? uniqueEvents.filter((event) => !knownEvents.includes(event)) : [];
+  const uniqueEvents = inputEvents;
+  const duplicateEvents = useMemo(() => {
+    const seen = new Set<string>();
+    return [...new Set(inputEvents.filter((event) => {
+      const normalized = event.toLocaleLowerCase();
+      if (seen.has(normalized)) return true;
+      seen.add(normalized);
+      return false;
+    }))];
+  }, [inputEvents]);
+  const knownEventNames = useMemo(() => new Set((knownEvents ?? []).map((event) => event.toLocaleLowerCase())), [knownEvents]);
+  const missingEvents = knownEvents ? uniqueEvents.filter((event) => !knownEventNames.has(event.toLocaleLowerCase())) : [];
+  const matchedEvents = knownEvents ? uniqueEvents.filter((event) => knownEventNames.has(event.toLocaleLowerCase())) : [];
 
   const loadFeatures = useCallback(async () => {
     if (!apps.length) { setFeatures([]); return; }
@@ -331,12 +422,16 @@ export function FunnelsPage(props: Props) {
   useEffect(() => { if (!appId && apps[0]) setAppId(searchParams.get("app") ?? apps[0].id); }, [apps, appId, searchParams]);
   useEffect(() => { void loadFeatures().catch(() => undefined); }, [loadFeatures]);
   useRegisterRefresh(loadFeatures, [loadFeatures]);
+  useEffect(() => {
+    if (editorOpen) document.getElementById("funnel-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editorOpen]);
 
   useEffect(() => {
     const editId = searchParams.get("edit");
     if (!editId) { setEditing(""); return; }
     const row = features.find((item) => item.feature.id === editId);
     if (!row) return;
+    setEditorOpen(true);
     setEditing(editId);
     setAppId(row.app.id);
     setName(row.feature.name);
@@ -346,21 +441,28 @@ export function FunnelsPage(props: Props) {
   }, [features, searchParams]);
 
   const filteredFeatures = features.filter((row) => row.feature.name.toLowerCase().includes((searchParams.get("search") ?? "").trim().toLowerCase()));
+  const appGroups = useMemo(() => apps.map((selectedApp) => {
+    const allRows = features.filter((row) => row.app.id === selectedApp.id)
+      .sort((a, b) => (a.feature.sortOrder ?? 0) - (b.feature.sortOrder ?? 0) || (a.feature.createdAt ?? "").localeCompare(b.feature.createdAt ?? ""));
+    return { app: selectedApp, allRows, rows: allRows.filter((row) => filteredFeatures.some((match) => match.feature.id === row.feature.id)) };
+  }).filter((group) => group.rows.length > 0), [apps, features, filteredFeatures]);
+
   const closeEditor = () => {
+    setEditorOpen(false);
     setEditing(""); setName(""); setEventText(""); setKnownEvents(null); setValidated(false);
     const next = new URLSearchParams(searchParams); next.delete("edit"); setSearchParams(next, { replace: true });
   };
+  const openCreateEditor = () => { closeEditor(); setError(""); setEditorOpen(true); };
   const validateEvents = async () => {
     if (!appId || !app?.ga4PropertyId) { setError("Select an app with a GA4 Property ID to validate events."); return; }
     setBusy(true); setError("");
-    try {
-      setKnownEvents(await services.discoverEvents(appId, startDate, endDate, ""));
-      setValidated(true);
-    } catch (validationError) { setError(messageFrom(validationError)); }
+    try { setKnownEvents(await services.discoverEvents(appId, startDate, endDate, "")); setValidated(true); }
+    catch (validationError) { setError(messageFrom(validationError)); }
     finally { setBusy(false); }
   };
   const saveFunnel = async (event: FormEvent) => {
     event.preventDefault();
+    if (duplicateEvents.length > 0) { setError("Duplicate events found (event names are case-insensitive): " + duplicateEvents.join(", ") + ". Remove duplicates before saving."); return; }
     const parsed = funnelSchema.safeParse({ appId, name, events: uniqueEvents });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Complete all required fields."); return; }
     if (!validated && props.googleConnected && app?.ga4PropertyId) { setError("Validate events before saving this funnel."); return; }
@@ -377,13 +479,6 @@ export function FunnelsPage(props: Props) {
     } catch (saveError) { setError(messageFrom(saveError)); }
     finally { setBusy(false); }
   };
-  const duplicateFunnel = async (row: { app: Application; feature: Feature }) => {
-    try {
-      const duplicate = await services.createFeature(row.app.id, `${row.feature.name} copy`, row.feature.events.slice().sort((a, b) => a.position - b.position).map((item) => item.eventName));
-      setFeatures((current) => [...current, { app: row.app, feature: duplicate }]);
-      toast("Funnel duplicated.");
-    } catch (duplicateError) { setError(messageFrom(duplicateError)); }
-  };
   const deleteFunnel = async () => {
     if (!pendingDelete) return;
     try {
@@ -394,7 +489,7 @@ export function FunnelsPage(props: Props) {
       setPendingDelete(null);
     } catch (deleteError) { setError(messageFrom(deleteError)); }
   };
-  const reorder = (index: number, delta: number) => {
+  const reorderEvents = (index: number, delta: number) => {
     const next = [...uniqueEvents];
     const target = index + delta;
     if (target < 0 || target >= next.length) return;
@@ -402,36 +497,121 @@ export function FunnelsPage(props: Props) {
     setEventText(next.join("\n"));
     setValidated(true);
   };
+  const persistFunnelOrder = async (appKey: string, orderedRows: Array<{ app: Application; feature: Feature }>) => {
+    const ids = orderedRows.map((item) => item.feature.id);
+    setReordering(appKey);
+    try {
+      await services.reorderFeatures(appKey, ids);
+      const positions = new Map(ids.map((id, position) => [id, position] as const));
+      setFeatures((current) => current.map((item) => item.app.id === appKey ? { ...item, feature: { ...item.feature, sortOrder: positions.get(item.feature.id) ?? item.feature.sortOrder } } : item));
+      toast("Funnel order saved.");
+    } catch (reorderError) { setError(messageFrom(reorderError)); await loadFeatures().catch(() => undefined); }
+    finally { setReordering(""); setDraggingFunnelId(""); setDragOverFunnelId(""); }
+  };
+  const handleFunnelDrop = async (appKey: string, targetId: string) => {
+    const sourceId = draggingFunnelId;
+    setDragOverFunnelId("");
+    if (!sourceId || sourceId === targetId || reordering) return;
+    const siblings = features.filter((item) => item.app.id === appKey).sort((x, y) => (x.feature.sortOrder ?? 0) - (y.feature.sortOrder ?? 0) || (x.feature.createdAt ?? "").localeCompare(y.feature.createdAt ?? ""));
+    const from = siblings.findIndex((item) => item.feature.id === sourceId), to = siblings.findIndex((item) => item.feature.id === targetId);
+    if (from < 0 || to < 0) return;
+    const reordered = [...siblings]; const moved = reordered.splice(from, 1)[0]; if (!moved) return; reordered.splice(to, 0, moved);
+    const positions = new Map(reordered.map((item, position) => [item.feature.id, position] as const));
+    setFeatures((current) => current.map((item) => item.app.id === appKey ? { ...item, feature: { ...item.feature, sortOrder: positions.get(item.feature.id) ?? item.feature.sortOrder } } : item));
+    await persistFunnelOrder(appKey, reordered);
+  };
 
   return (
     <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}>
-      <PageTitle title="Create Funnels" action={<button className="button-primary" onClick={() => { closeEditor(); document.getElementById("funnel-editor")?.scrollIntoView({ behavior: "smooth" }); }}><Plus size={15} /> Create Funnel</button>} />
-      {error && <div className="mb-4"><Alert>{error}<button className="ml-auto" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></Alert></div>}
-      <div id="funnel-editor" className="grid gap-5">
-        <Card className="p-5 sm:p-6">
-          <div className="mb-4 flex items-start justify-between"><div><h2 className="text-sm font-semibold text-primary">{editing ? "Edit funnel" : "New funnel"}</h2><p className="mt-1 text-xs text-secondary">Add one event name per line; order is preserved.</p></div>{editing && <button className="button-secondary !px-2.5 !py-2 !text-xs" onClick={closeEditor}><X size={14} />Cancel</button>}</div>
-          <form onSubmit={(event) => void saveFunnel(event)} className="space-y-4">
-            <div className="grid grid-cols-2 items-end gap-4">
+      <PageTitle title="Funnels" action={<button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl" onClick={openCreateEditor}><Plus size={16} /> Create Funnel</button>} />
+      {error && <div className="mb-4 animate-rise"><Alert>{error}<button className="ml-auto" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></Alert></div>}
+      {editorOpen && <div id="funnel-editor" className="mt-6 animate-rise">
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+            <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Workflow size={16} /></span><h2 className="text-base font-semibold text-primary">{editing ? "Edit Funnel" : "Create a Funnel"}</h2></div><p className="mt-1 text-xs text-secondary">Choose an app, name your funnel, and add GA4 events in the order users should complete them.</p></div>
+            <button className="button-secondary !px-2.5 !py-2 !text-xs" onClick={closeEditor}><X size={14} />Close</button>
+          </div>
+          <form onSubmit={(event) => void saveFunnel(event)} className="space-y-5 p-5 sm:p-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div><label className="label" htmlFor="funnel-app">Application</label><ApplicationPicker id="funnel-app" apps={apps} value={appId} disabled={Boolean(editing)} onChange={(value) => { setAppId(value); setKnownEvents(null); setValidated(false); }} /></div>
-              <div><label className="label" htmlFor="funnel-name">Funnel name</label><input id="funnel-name" className="field" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="Onboarding" /></div>
+              <div><label className="label" htmlFor="funnel-name">Funnel Name</label><input id="funnel-name" className="field" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Onboarding Journey" /></div>
             </div>
-            <div><div className="mb-1.5 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">Events</label><span className="text-xs text-muted">{inputEvents.length} detected</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-1.5 text-xs text-muted">Paste 1–500 events. Whitespace is trimmed, blank lines ignored, exact names and order preserved.</p></div>
-            {duplicateEvents.length > 0 && <Alert kind="info"><CircleAlert size={15} />Repeated names will be saved once: {duplicateEvents.join(", ")}</Alert>}
-            {validated && missingEvents.length > 0 && <Alert kind="info"><CircleAlert size={15} /><span>Not found in the available GA4 data: {missingEvents.join(", ")}. These names may still be valid; they can be saved as entered.</span></Alert>}
-            {validated && <div className="max-h-72 overflow-y-auto rounded-lg border border-line"><div className="border-b border-line bg-surface-soft px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted">Ordered events · {uniqueEvents.length}</div><ol className="divide-y divide-line">{uniqueEvents.map((eventName, index) => <li key={`${eventName}-${index}`} className="flex items-center gap-2 px-3 py-2"><span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span><span className={`text-[10px] ${knownEvents && !knownEvents.includes(eventName) ? "text-amber-600" : "text-emerald-600"}`}>{knownEvents?.includes(eventName) ? "Matched" : knownEvents ? "Not found" : "GA4 event"}</span><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} up`} disabled={index === 0} onClick={() => reorder(index, -1)}><ArrowUp size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-surface-soft disabled:opacity-30" aria-label={`Move ${eventName} down`} disabled={index === uniqueEvents.length - 1} onClick={() => reorder(index, 1)}><ArrowDown size={13} /></button><button type="button" className="rounded p-1 text-muted hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${eventName}`} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button></li>)}</ol></div>}
-            <div className="flex flex-wrap gap-2"><button type="button" className="button-secondary" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}><Check size={15} />Validate Events</button><button className="button-primary" disabled={busy || appsLoading}>{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
+            <div><div className="mb-2 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">GA4 Events</label><span className="rounded-full bg-surface-soft px-2.5 py-1 text-[11px] font-semibold tabular-nums text-secondary">{inputEvents.length} events</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-2 text-xs leading-5 text-muted">Add 1–500 events. Blank lines are ignored, original event spelling is preserved, and duplicate detection is case-insensitive.</p></div>
+
+            {(validated || duplicateEvents.length > 0) && <div className="animate-rise overflow-hidden rounded-xl border border-line bg-surface">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Check size={16} /></span><div><p className="text-sm font-semibold text-primary">Event Validation</p><p className="text-[11px] text-secondary">{validated ? "Review matching and missing GA4 events." : "Duplicate event names need attention."}</p></div></div><span className={"rounded-full px-2.5 py-1 text-[10px] font-semibold " + (duplicateEvents.length ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300")}>{duplicateEvents.length ? "Needs attention" : knownEvents ? "Validation complete" : "Not validated"}</span></div>
+              <div className="grid grid-cols-3 gap-2 p-3 sm:gap-3 sm:p-4">
+                <div className="rounded-lg bg-emerald-50/80 p-3 dark:bg-emerald-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Matched</p><p className="mt-1 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{knownEvents ? matchedEvents.length : "—"}</p></div>
+                <div className="rounded-lg bg-amber-50/80 p-3 dark:bg-amber-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Not found</p><p className="mt-1 text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{knownEvents ? missingEvents.length : "—"}</p></div>
+                <div className="rounded-lg bg-rose-50/80 p-3 dark:bg-rose-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Duplicates</p><p className="mt-1 text-xl font-bold tabular-nums text-rose-700 dark:text-rose-300">{duplicateEvents.length}</p></div>
+              </div>
+              {duplicateEvents.length > 0 && <div className="mx-3 mb-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200"><p className="font-semibold">Duplicate event names (case-insensitive)</p><p className="mt-1">{duplicateEvents.join(", ")}. Remove one occurrence of each duplicate before saving.</p></div>}
+              {validated && uniqueEvents.length > 0 && <div className="border-t border-line">
+                <div className="flex items-center justify-between px-4 py-3"><p className="text-xs font-semibold text-primary">Ordered event list</p><span className="text-[10px] text-muted">Use arrows to adjust event sequence</span></div>
+                <ol className="max-h-72 divide-y divide-line overflow-y-auto">{uniqueEvents.map((eventName, index) => {
+                  const matched = Boolean(knownEvents && knownEventNames.has(eventName.toLocaleLowerCase()));
+                  const duplicate = duplicateEvents.some((item) => item.toLocaleLowerCase() === eventName.toLocaleLowerCase());
+                  return <li key={eventName + "-" + index} className="flex items-center gap-2 px-4 py-2.5 transition-colors hover:bg-surface-soft/60">
+                    <span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span>
+                    <span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (duplicate ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : matched ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300")}>{duplicate ? "Duplicate" : !knownEvents ? "Not validated" : matched ? "Matched" : "Not found"}</span>
+                    <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " up"} disabled={index === 0} onClick={() => reorderEvents(index, -1)}><ArrowUp size={13} /></button>
+                    <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " down"} disabled={index === uniqueEvents.length - 1} onClick={() => reorderEvents(index, 1)}><ArrowDown size={13} /></button>
+                    <button type="button" className="rounded p-1 text-muted transition hover:bg-rose-50 hover:text-rose-600" aria-label={"Remove " + eventName} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button>
+                  </li>;
+                })}</ol>
+              </div>}
+            </div>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-violet-700 hover:to-indigo-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-45" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}>{busy ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{knownEvents ? "Revalidate Events" : "Validate Events"}</button>
+              <div className="flex gap-2"><button type="button" className="button-secondary" onClick={closeEditor}>Cancel</button><button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 ring-1 ring-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-emerald-700 hover:to-teal-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-45" disabled={busy || appsLoading}>{busy ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
+            </div>
           </form>
         </Card>
-      </div>
-      <Card className="mt-6 overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-sm font-semibold text-primary">Saved Funnels</h2><p className="mt-1 text-xs text-secondary">{features.length} configured</p></div><div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div></div>
-        {loading || appsLoading ? <Skeleton /> : !filteredFeatures.length ? <Empty title={features.length ? "No funnels match your search" : "No funnels created"} description={features.length ? "Try another search term." : "Create a funnel above to define ordered GA4 events for an application."} /> : <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="px-4 py-3.5 font-bold">Funnel Name</th><th className="px-4 py-3.5 font-bold">Application</th><th className="px-4 py-3.5 font-bold">Actions</th></tr></thead><tbody className="divide-y divide-line">{filteredFeatures.map((row) => <tr key={row.feature.id} className="hover:bg-surface-soft/70"><td className="px-4 py-3.5 text-sm font-semibold text-primary">{row.feature.name}</td><td className="px-4 py-3"><span className="inline-flex items-center gap-2 text-secondary"><IconTile app={row.app} size="sm" />{row.app.name}</span></td><td className="px-4 py-3"><div className="flex gap-1"><button className="rounded-lg p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); setAppId(row.app.id); setSearchParams(next); }} title="Edit" aria-label={`Edit ${row.feature.name}`}><Pencil size={14} /></button><button className="rounded-lg p-2 text-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/40" onClick={() => void duplicateFunnel(row)} title="Duplicate" aria-label={`Duplicate ${row.feature.name}`}><Copy size={14} /></button><button className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={`Delete ${row.feature.name}`}><Trash2 size={14} /></button><Link className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={`/overview?app=${encodeURIComponent(row.app.id)}`} title="View in Overview" aria-label={`View ${row.feature.name} in Overview`}><ArrowRight size={14} /></Link></div></td></tr>)}</tbody></table></div>}
+      </div>}
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={16} /></span><h2 className="text-base font-semibold text-primary">Saved Funnels</h2></div><p className="mt-1 text-xs text-secondary">{features.length} funnels across {new Set(features.map((row) => row.app.id)).size} apps</p></div>
+          <div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div>
+        </div>
+        {loading || appsLoading ? <Skeleton rows={4} /> : !appGroups.length
+          ? <Empty title={features.length ? "No funnels match your search" : "No funnels created yet"} description={features.length ? "Try another search term." : "Your saved funnels will appear here, grouped by application, as soon as you create one."} action={!features.length ? <button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create your first funnel</button> : undefined} />
+          : <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="px-5 py-3.5 font-bold">App Name</th><th className="px-5 py-3.5 font-bold">Creation Date</th><th className="px-5 py-3.5 text-right font-bold">Actions</th></tr></thead>
+            <tbody className="divide-y divide-line">{appGroups.map((group) => {
+              const dates = group.allRows.map((row) => row.feature.createdAt).filter((value): value is string => Boolean(value)).sort();
+              const date = dates[0] ?? group.app.createdAt;
+              const expanded = Boolean(expandedApps[group.app.id]);
+              return <Fragment key={group.app.id}>
+                <tr className="transition-colors hover:bg-surface-soft/60">
+                  <td className="px-5 py-4"><div className="flex items-center gap-3"><IconTile app={group.app} size="md" /><div className="min-w-0"><p className="truncate font-semibold text-primary">{group.app.name}</p><p className="mt-0.5 text-xs text-muted">{features.filter((row) => row.app.id === group.app.id).length} saved funnels</p></div></div></td>
+                  <td className="px-5 py-4 text-sm tabular-nums text-secondary">{date ? new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—"}</td>
+                  <td className="px-5 py-4 text-right"><button className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary" onClick={() => setExpandedApps((current) => ({ ...current, [group.app.id]: !current[group.app.id] }))} aria-expanded={expanded}><Layers size={14} />{expanded ? "Hide Funnels" : "View Funnels"}<ChevronDown size={14} className={expanded ? "rotate-180 transition-transform" : "transition-transform"} /></button></td>
+                </tr>
+                {expanded && <tr className="animate-rise bg-surface-soft/40"><td colSpan={3} className="px-5 py-3"><div className="overflow-hidden rounded-xl border border-line bg-surface">
+                  <div className="flex items-center justify-between border-b border-line px-4 py-3"><div><p className="text-xs font-semibold text-primary">{group.app.name} · Funnels</p><p className="mt-0.5 text-[11px] text-muted">Drag the grip handle to reorder. Changes save automatically and appear in Overview.</p></div><span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">{group.allRows.length} total</span></div>
+                  <div className="divide-y divide-line">{group.allRows.map((row, index) => <div key={row.feature.id} draggable={!reordering} onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", row.feature.id); setDraggingFunnelId(row.feature.id); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDragOverFunnelId(row.feature.id); }} onDragLeave={() => setDragOverFunnelId((current) => current === row.feature.id ? "" : current)} onDrop={(event) => { event.preventDefault(); void handleFunnelDrop(group.app.id, row.feature.id); }} onDragEnd={() => { setDraggingFunnelId(""); setDragOverFunnelId(""); }} className={"flex flex-wrap items-center gap-3 px-4 py-3 transition-all " + (draggingFunnelId === row.feature.id ? "opacity-40" : "hover:bg-surface-soft/60") + (dragOverFunnelId === row.feature.id ? " bg-indigo-50 ring-2 ring-inset ring-indigo-400 dark:bg-indigo-950/30" : "")}>
+                    <button type="button" draggable={false} className="grid h-8 w-8 shrink-0 cursor-grab place-items-center rounded-lg text-secondary transition hover:bg-indigo-50 hover:text-indigo-600 active:cursor-grabbing dark:hover:bg-indigo-950/40" title="Drag to reorder" aria-label={"Drag to reorder " + row.feature.name}><GripVertical size={17} /></button>
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-surface-soft text-xs font-semibold tabular-nums text-muted">{index + 1}</span>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-primary">{row.feature.name}</p><p className="mt-0.5 text-[11px] text-muted">{row.feature.events.length} events · Created {row.feature.createdAt ? new Date(row.feature.createdAt).toLocaleDateString() : "date unavailable"}</p></div>
+                    <div className="flex items-center gap-1">
+
+                      <button className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); setAppId(row.app.id); setSearchParams(next); }} title="Edit" aria-label={"Edit " + row.feature.name}><Pencil size={14} /></button>
+                      <button className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={"Delete " + row.feature.name}><Trash2 size={14} /></button>
+                      <Link className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={"/overview?app=" + encodeURIComponent(row.app.id)} title="View funnel analytics" aria-label={"View " + row.feature.name + " analytics"}><ArrowRight size={14} /></Link>
+                    </div>
+                  </div>)}</div>
+                </div></td></tr>}
+              </Fragment>;
+            })}</tbody>
+          </table></div>}
       </Card>
-      {pendingDelete && <ConfirmDialog title="Delete funnel?" description={`Delete “${pendingDelete.name}” and its ordered events? This action cannot be undone.`} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
+
+      {pendingDelete && <ConfirmDialog title="Delete funnel?" description={"Delete “" + pendingDelete.name + "” and its ordered events? This action cannot be undone."} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
     </AppShell>
   );
 }
-
 function ConfirmDialog({ title, description, onCancel, onConfirm }: { title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
   return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><Card className="w-full max-w-md p-5"><h2 className="text-base font-semibold text-primary">{title}</h2><p className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button className="button-secondary" onClick={onCancel}>Cancel</button><button className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />Delete</button></div></Card></div>;
 }
@@ -605,4 +785,3 @@ export function ManageAppsPage(props: Props) {
     </AppShell>
   );
 }
-
