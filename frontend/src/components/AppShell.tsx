@@ -1,4 +1,4 @@
-import { ChevronDown, Grid2X2, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Grid2X2, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
 import { useState, type PropsWithChildren } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
@@ -41,6 +41,7 @@ export function AppShell({ profile, googleConnected = false, children }: Props) 
     <div className="min-h-screen bg-app text-primary">
       {mobileOpen && <button className="fixed inset-0 z-40 bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
       <aside className={`fixed inset-y-0 left-0 z-50 flex ${sidebarCollapsed ? "w-[76px]" : "w-[250px]"} flex-col bg-nav px-4 py-5 text-slate-300 transition-[width,transform] duration-200 md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <button onClick={() => setSidebarCollapsed((current) => !current)} className="absolute -right-3 top-[26px] hidden h-6 w-6 place-items-center rounded-full border border-white/15 bg-indigo-500 text-white shadow-lg transition hover:scale-110 hover:bg-indigo-400 md:grid" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>{sidebarCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}</button>
         <div className="px-2">
           <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarCollapsed ? "justify-center" : "gap-3"}`}>
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500 text-white"><Workflow size={21} /></span>
