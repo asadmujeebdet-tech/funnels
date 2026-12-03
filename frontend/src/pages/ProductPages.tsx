@@ -225,9 +225,20 @@ export function OverviewPage(props: Props) {
   }, [versionPickerOpen]);
   const requestSequence = useRef(0);
   const navigate = useNavigate();
-  const app = apps.find((item) => item.id === appId);
+  const app = apps.find((item) => item.id === appId);\n  const [playStoreMetadata, setPlayStoreMetadata] = useState<{ latestVersion: string | null; lastUpdated: string | null }>({ latestVersion: null, lastUpdated: null });
 
-  useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);
+  useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);\n
+  useEffect(() => {
+    let cancelled = false;
+    setPlayStoreMetadata({ latestVersion: null, lastUpdated: null });
+    if (!appId || (!app?.packageName && !app?.appUrl)) return () => { cancelled = true; };
+    services.googlePlayMetadata(appId)
+      .then((metadata) => { if (!cancelled) setPlayStoreMetadata(metadata); })
+      .catch(() => { if (!cancelled) setPlayStoreMetadata({ latestVersion: null, lastUpdated: null }); });
+    return () => { cancelled = true; };
+  }, [appId, app?.packageName, app?.appUrl]);
+
+
   useEffect(() => {
     if ((searchParams.get("app") ?? "") === appId) return;
     const params = new URLSearchParams(searchParams);
@@ -301,7 +312,7 @@ export function OverviewPage(props: Props) {
                     </div>
                   </div>}
                 </div>
-                <div className="order-4 col-span-2 min-w-0 sm:order-none sm:col-span-1"><div className="mb-1 flex items-center justify-end gap-3 text-[11px] leading-4 text-secondary"><span><span className="font-medium text-primary">Latest Version:</span> {app?.latestVersion || "—"}</span><span><span className="font-medium text-primary">Last Update:</span> {app?.lastUpdated ? new Date(app.lastUpdated).toLocaleDateString() : "—"}</span></div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
+                <div className="order-4 col-span-2 min-w-0 sm:order-none sm:col-span-1"><div className="mb-1 flex items-center justify-end gap-3 text-[11px] leading-4 text-secondary"><span><span className="font-medium text-primary">Latest Version:</span> {playStoreMetadata.latestVersion || "—"}</span><span><span className="font-medium text-primary">Last Update:</span> {playStoreMetadata.lastUpdated ? new Date(playStoreMetadata.lastUpdated).toLocaleDateString() : "—"}</span></div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
             {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="order-2 grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl text-indigo-600 sm:order-none transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><PlayStoreIcon /></a>}
           </div>
         </div>
