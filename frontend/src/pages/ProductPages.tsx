@@ -225,9 +225,11 @@ export function OverviewPage(props: Props) {
   }, [versionPickerOpen]);
   const requestSequence = useRef(0);
   const navigate = useNavigate();
-  const app = apps.find((item) => item.id === appId);\n  const [playStoreMetadata, setPlayStoreMetadata] = useState<{ latestVersion: string | null; lastUpdated: string | null }>({ latestVersion: null, lastUpdated: null });
+  const app = apps.find((item) => item.id === appId);
+  const [playStoreMetadata, setPlayStoreMetadata] = useState<{ latestVersion: string | null; lastUpdated: string | null }>({ latestVersion: null, lastUpdated: null });
 
-  useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);\n
+  useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);
+
   useEffect(() => {
     let cancelled = false;
     setPlayStoreMetadata({ latestVersion: null, lastUpdated: null });
