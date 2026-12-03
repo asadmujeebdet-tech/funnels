@@ -6,6 +6,7 @@ import {
   Activity,
   Bug,
   Check,
+  Copy,
   Clock3,
   ChevronDown,
   ChevronUp,
@@ -33,7 +34,7 @@ import { z } from "zod";
 import { AppShell } from "../components/AppShell";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { services, type ApplicationInput } from "../services/api";
-import { daysAgo, messageFrom, startOfCurrentMonth, today } from "../utils/dates";
+import { daysAgo, messageFrom, today } from "../utils/dates";
 import { useRegisterRefresh, useWorkspace } from "../state/WorkspaceContext";
 import type { Application, Feature, OverviewData, OverviewMetrics, Profile } from "../types";
 
@@ -89,11 +90,8 @@ function useApplications() {
 
 function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { apps: Application[]; value: string; onChange: (value: string) => void; id: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = apps.find((app) => app.id === value);
-  const needle = query.trim().toLocaleLowerCase();
-  const visibleApps = needle ? apps.filter((app) => `${app.name} ${app.packageName ?? ""}`.toLocaleLowerCase().includes(needle)) : apps;
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: PointerEvent) => {
@@ -103,29 +101,26 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
   return <div ref={rootRef} className="relative">
-    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => { setOpen((current) => !current); setQuery(""); }} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
+    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
       {selected ? <span className="flex min-w-0 items-center gap-2"><span className="[&>*]:!h-7 [&>*]:!w-7 [&>*]:!rounded-md"><IconTile app={selected} size="sm" /></span><span className="truncate text-primary">{selected.name}</span></span> : <span className="text-muted">Select an application</span>}
       <ChevronDown size={15} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
     </button>
-    {open && <div className="anim-pop absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-xl">
-      <div className="border-b border-line p-2"><div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }} placeholder="Search applications..." aria-label="Search applications" /></div></div>
-      <div id={`${id}-options`} role="listbox" aria-label="Applications" className="max-h-56 overflow-y-auto p-1">
-        {visibleApps.map((app) => <button key={app.id} type="button" role="option" aria-selected={app.id === value} className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-soft focus:bg-surface-soft focus:outline-none ${app.id === value ? "bg-surface-soft" : ""}`} onClick={() => { onChange(app.id); setOpen(false); }}>
-          <IconTile app={app} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-primary">{app.name}</span></span>
-        </button>)}
-        {!visibleApps.length && <p className="px-3 py-3 text-xs text-muted">{apps.length ? "No matching applications." : "No applications available."}</p>}
-      </div>
+    {open && <div id={`${id}-options`} role="listbox" aria-label="Applications" className="anim-pop absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-xl">
+      {apps.map((app) => <button key={app.id} type="button" role="option" aria-selected={app.id === value} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-soft focus:bg-surface-soft focus:outline-none" onClick={() => { onChange(app.id); setOpen(false); }}>
+        <IconTile app={app} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-primary">{app.name}</span></span>
+      </button>)}
+      {!apps.length && <p className="px-3 py-2 text-xs text-muted">No applications available.</p>}
     </div>}
   </div>;
 }
 
-function PlayStoreIcon({ size = 22 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" focusable="false">
-    <polygon points="60,24 60,488 290,256" fill="#00A0FF" />
-    <polygon points="60,24 290,256 385,205" fill="#00E676" />
-    <polygon points="60,488 290,256 385,307" fill="#FF3A44" />
-    <polygon points="385,205 290,256 385,307 470,256" fill="#FFC400" />
-  </svg>;
+function AppIdentity({ app }: { app: Application }) {
+  const playUrl = app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || "";
+  return <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+    <IconTile app={app} size="lg" />
+    <h1 className="max-w-full truncate text-2xl font-semibold tracking-tight text-primary lg:text-[28px]">{app.name}</h1>
+    {app.packageName && playUrl && <a className="inline-flex max-w-full items-center gap-1 truncate font-mono text-xs text-indigo-600 hover:underline" href={playUrl} target="_blank" rel="noreferrer">{app.packageName}<ExternalLink size={11} /></a>}
+  </div>;
 }
 
 function formatEngagementTime(seconds: number | null): string {
@@ -140,7 +135,18 @@ function formatEngagementTime(seconds: number | null): string {
 
 function heat(value: number, max: number, rgb: string): React.CSSProperties {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
-  return { "--heat": ratio.toFixed(3), "--heat-rgb": rgb } as React.CSSProperties;
+  return { "--rgb": rgb, "--h": ratio.toFixed(3) } as React.CSSProperties;
+}
+
+function EventName({ name }: { name: string }) {
+  const { toast } = useWorkspace();
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try { await navigator.clipboard.writeText(name); }
+    catch { const t = document.createElement("textarea"); t.value = name; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+    setCopied(true); toast(`Copied “${name}”`); window.setTimeout(() => setCopied(false), 1400);
+  }
+  return <button type="button" onClick={copy} title="Click to copy" className="group inline-flex max-w-full items-center gap-2 rounded-md px-1.5 py-0.5 text-left font-mono text-[13px] font-medium text-primary transition hover:bg-indigo-500/10"><span className="truncate">{name}</span>{copied ? <Check size={13} className="shrink-0 text-emerald-500" /> : <Copy size={13} className="shrink-0 text-muted opacity-0 transition group-hover:opacity-100" />}</button>;
 }
 
 function useCountUp(target: number | null, duration = 750) {
@@ -203,8 +209,8 @@ export function OverviewPage(props: Props) {
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const [versionSearch, setVersionSearch] = useState("");
   const [country, setCountry] = useState("");
-  const [startDate, setStartDate] = useState(startOfCurrentMonth());
-  const [endDate, setEndDate] = useState(today());
+  const [startDate, setStartDate] = useState(daysAgo(7));
+  const [endDate, setEndDate] = useState(daysAgo(1));
   const [data, setData] = useState<OverviewData | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -226,21 +232,8 @@ export function OverviewPage(props: Props) {
   const requestSequence = useRef(0);
   const navigate = useNavigate();
   const app = apps.find((item) => item.id === appId);
-  const [playStoreMetadata, setPlayStoreMetadata] = useState<{ latestVersion: string | null; lastUpdated: string | null }>({ latestVersion: null, lastUpdated: null });
 
   useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setPlayStoreMetadata({ latestVersion: null, lastUpdated: null });
-    if (!appId || (!app?.packageName && !app?.appUrl)) return () => { cancelled = true; };
-    services.googlePlayMetadata(appId)
-      .then((metadata) => { if (!cancelled) setPlayStoreMetadata(metadata); })
-      .catch(() => { if (!cancelled) setPlayStoreMetadata({ latestVersion: null, lastUpdated: null }); });
-    return () => { cancelled = true; };
-  }, [appId, app?.packageName, app?.appUrl]);
-
-
   useEffect(() => {
     if ((searchParams.get("app") ?? "") === appId) return;
     const params = new URLSearchParams(searchParams);
@@ -274,7 +267,6 @@ export function OverviewPage(props: Props) {
   useRegisterRefresh(() => loadAnalytics(true), [loadAnalytics]);
   useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
 
-  const playStoreUrl = app?.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app?.appUrl || "";
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
   const perActive = metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null;
@@ -294,10 +286,14 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="sticky top-[64px] z-30 bg-app pb-3 pt-2">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:gap-x-5">
-                <div className="order-1 col-span-2 min-w-0 sm:order-none sm:col-span-1"><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
-                <div className="relative order-3 min-w-0 sm:order-none" ref={versionRef}>
+        {app && <div className="anim-rise mb-5 flex justify-center"><AppIdentity app={app} /></div>}
+        <div className="relative z-30">
+          <Card className="relative p-4 lg:p-5">
+            {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
+            <div className="flex flex-col gap-4">
+              <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
+                <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
+                <div className="relative" ref={versionRef}>
                   <label className="label">App Version</label>
                   <button type="button" className="filter-btn flex h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
                     <span className={version ? "text-primary" : "text-secondary"}>{version || "App Version"}</span>
@@ -314,9 +310,11 @@ export function OverviewPage(props: Props) {
                     </div>
                   </div>}
                 </div>
-                <div className="order-4 col-span-2 min-w-0 sm:order-none sm:col-span-1"><div className="mb-1 flex items-center justify-end gap-3 text-[11px] leading-4 text-secondary"><span><strong className="font-bold text-primary">Latest Version:</strong> {playStoreMetadata.latestVersion || "—"}</span><span><strong className="font-bold text-primary">Last Update:</strong> {playStoreMetadata.lastUpdated ? (() => { const date = new Date(playStoreMetadata.lastUpdated); return Number.isNaN(date.getTime()) ? playStoreMetadata.lastUpdated : `${new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short" }).format(date)}, ${date.getFullYear()}`; })() : "—"}</span></div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
-            {playStoreUrl && <a href={playStoreUrl} target="_blank" rel="noreferrer" className="order-2 grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl text-indigo-600 sm:order-none transition hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" title={`Open ${app?.name ?? "app"} on Google Play`} aria-label={`Open ${app?.name ?? "app"} on Google Play`}><PlayStoreIcon /></a>}
-          </div>
+                <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
+              </div>
+              
+            </div>
+          </Card>
         </div>
         {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
         {loading && <div className="filter-loading-track" role="status" aria-label="Updating analytics"><span /></div>}
@@ -337,21 +335,17 @@ export function OverviewPage(props: Props) {
 
 type FunnelSummary = OverviewData["funnels"][number];
 const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0 }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
-  const rows = funnel.events;
-  const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
-  const orderedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
-  // Recalculate the change against the immediately preceding row in the visible order.
-  const sortedRows = orderedRows.map((event, index) => {
-    const previous = orderedRows[index - 1];
-    const drop = index === 0 ? null : !previous || previous.activeUsers === 0
-      ? null
-      : ((event.activeUsers - previous.activeUsers) / previous.activeUsers) * 100;
+  const rows = funnel.events.map((event, position) => {
+    const previous = funnel.events[position - 1];
+    const drop = position === 0 || !previous || previous.activeUsers === 0 ? null : event.dropPercentage;
     return { ...event, drop };
   });
-  const maxUsers = Math.max(1, ...sortedRows.map((row) => row.activeUsers));
-  const maxCount = Math.max(1, ...sortedRows.map((row) => row.eventCount));
-  const maxLoss = Math.max(0, ...sortedRows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
-  const maxGain = Math.max(0, ...sortedRows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
+  const maxUsers = Math.max(1, ...rows.map((row) => row.activeUsers));
+  const maxCount = Math.max(1, ...rows.map((row) => row.eventCount));
+  const maxDrop = Math.max(0, ...rows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
+  const maxGain = Math.max(0, ...rows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
+  const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
+  const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
   const sortHeader = (key: "activeUsers" | "eventCount", label: string) => (
     <th className="w-1/4 px-4 py-3.5 text-center font-bold" aria-sort={sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
@@ -372,13 +366,13 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
       <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => {
-          const cell = "w-1/4 px-4 py-3 text-center text-sm tabular-nums";
-          const dropStyle = event.drop === null ? undefined : event.drop < 0 ? heat(Math.abs(event.drop), maxLoss, "244,63,94") : event.drop > 0 ? heat(event.drop, maxGain, "16,185,129") : undefined;
+          const cell = "heat-cell w-1/4 px-4 py-3 text-center text-sm tabular-nums";
+          const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
-            <td className="w-1/4 px-4 py-3 text-left font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
-            <td className={`heat-cell ${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
-            <td className={`heat-cell ${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
-            <td className={`${dropStyle ? "heat-cell" : "heat-none"} ${cell} font-semibold`} style={dropStyle}>{i === 0 ? "—" : event.drop === null ? "N/A" : event.drop > 0 ? <span className="heat-gain font-bold">{`+${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-loss font-bold">{`${event.drop.toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
+            <td className="w-1/4 px-4 py-3 text-left"><EventName name={event.eventName} /></td>
+            <td className={`${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
+            <td className={`${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
+            <td className={`${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss font-bold">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain font-bold">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
           </tr>;
         })}</tbody>
       </table></div></div></div>
