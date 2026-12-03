@@ -3,7 +3,7 @@ import { prisma } from "../config/prisma";
 import { requireAuth } from "../middleware/auth";
 import { createAppSchema } from "../schemas/app";
 import { getOwnedApp, listApps } from "../services/apps";
-import { getGooglePlayIcon } from "../services/google-play";
+import { getGooglePlayIcon, getGooglePlayMetadata } from "../services/google-play";
 
 export const appsRouter = Router();
 appsRouter.use(requireAuth);
@@ -40,6 +40,21 @@ appsRouter.post("/google-play-icon", async (req, res, next) => {
   try {
     const appUrl = String(req.body?.appUrl ?? "").trim();
     res.json(await getGooglePlayIcon(appUrl));
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+appsRouter.get("/:appId/google-play-metadata", async (req, res, next) => {
+  try {
+    const app = await getOwnedApp(req.params.appId, req.profileId!);
+    if (!app.appUrl && !app.packageName) {
+      res.json({ latestVersion: null, lastUpdated: null });
+      return;
+    }
+    const appUrl = app.appUrl || `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName!)}`;
+    res.json(await getGooglePlayMetadata(appUrl));
   } catch (error) {
     next(error);
   }
