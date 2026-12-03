@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@google-analytics/data": "^5.2.0",
+    "@mradex77/google-play-scraper": "1.6.0",
     "@prisma/client": "^6.19.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

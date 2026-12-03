@@ -1,3 +1,5 @@
+import { app as fetchGooglePlayApp } from "@mradex77/google-play-scraper";
+
 const PACKAGE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const MAX_LISTING_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 8_000;
@@ -152,62 +154,22 @@ async function verifyIconLoads(value: string): Promise<string> {
 }
 
 
-function decodeHtmlText(value: string): string {
-  return value.replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&#x0*27;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)));
-}
-
-function findJsonLdValues(value: unknown, result: { version?: string; date?: string }): void {
-  if (!value || typeof value !== "object") return;
-  if (Array.isArray(value)) { for (const item of value) findJsonLdValues(item, result); return; }
-  const record = value as Record<string, unknown>;
-  if (!result.version && typeof record.softwareVersion === "string") result.version = record.softwareVersion;
-  if (!result.date) {
-    const candidate = typeof record.dateModified === "string" ? record.dateModified
-      : typeof record.datePublished === "string" ? record.datePublished : undefined;
-    if (candidate) result.date = candidate;
-  }
-  for (const child of Object.values(record)) findJsonLdValues(child, result);
-}
-
-function extractPlayStoreMetadata(html: string): { latestVersion: string | null; lastUpdated: string | null } {
-  const values: { version?: string; date?: string } = {};
-  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    try { findJsonLdValues(JSON.parse(decodeHtmlText(match[1].trim())), values); } catch { /* Ignore malformed structured data. */ }
-  }
-  const meta = [...html.matchAll(/<meta\b[^>]*>/gi)].map(([tag]) => ({
-    key: (getAttribute(tag, "itemprop") ?? getAttribute(tag, "property") ?? getAttribute(tag, "name") ?? "").toLowerCase(),
-    value: getAttribute(tag, "content"),
-  }));
-  if (!values.version) values.version = meta.find((item) => item.key === "softwareversion")?.value;
-  if (!values.date) values.date = meta.find((item) => ["datemodified", "datepublished"].includes(item.key))?.value;
-  if (!values.version) {
-    const match = /["']softwareVersion["']\s*:\s*["']([^"']+)["']/i.exec(html);
-    if (match) values.version = decodeHtmlText(match[1]);
-  }
-  if (!values.date) {
-    const match = /["'](?:dateModified|datePublished|lastUpdated)["']\s*:\s*["']([^"']+)["']/i.exec(html);
-    if (match) values.date = decodeHtmlText(match[1]);
-  }
-  if (!values.date) {
-    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    const match = /Updated on\s+([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/i.exec(decodeHtmlText(text));
-    if (match) values.date = match[1];
-  }
-  const parsedDate = values.date ? new Date(values.date) : null;
-  return {
-    latestVersion: values.version?.trim() || null,
-    lastUpdated: parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : values.date?.trim() || null,
-  };
-}
-
 export async function getGooglePlayMetadata(appUrl: string): Promise<{ latestVersion: string | null; lastUpdated: string | null }> {
   const listingUrl = assertPlayListingUrl(appUrl);
-  listingUrl.searchParams.set("hl", "en");
-  listingUrl.searchParams.set("gl", "US");
-  const html = await fetchListingHtml(listingUrl);
-  return extractPlayStoreMetadata(html);
+  const packageName = listingUrl.searchParams.get("id")!;
+  const details = await fetchGooglePlayApp({
+    appId: packageName,
+    lang: "en",
+    country: "us",
+    throttle: 1,
+  });
+  const updatedAt = typeof details.updated === "number" && Number.isFinite(details.updated)
+    ? new Date(details.updated).toISOString()
+    : null;
+  return {
+    latestVersion: typeof details.version === "string" ? details.version.trim() || null : null,
+    lastUpdated: updatedAt,
+  };
 }
 
 export async function getGooglePlayIcon(appUrl: string): Promise<{ packageName: string; appIconUrl: string }> {

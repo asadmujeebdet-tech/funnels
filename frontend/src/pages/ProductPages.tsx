@@ -33,7 +33,7 @@ import { z } from "zod";
 import { AppShell } from "../components/AppShell";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { services, type ApplicationInput } from "../services/api";
-import { daysAgo, messageFrom, today } from "../utils/dates";
+import { daysAgo, messageFrom, startOfCurrentMonth, today } from "../utils/dates";
 import { useRegisterRefresh, useWorkspace } from "../state/WorkspaceContext";
 import type { Application, Feature, OverviewData, OverviewMetrics, Profile } from "../types";
 
@@ -203,8 +203,8 @@ export function OverviewPage(props: Props) {
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const [versionSearch, setVersionSearch] = useState("");
   const [country, setCountry] = useState("");
-  const [startDate, setStartDate] = useState(daysAgo(30));
-  const [endDate, setEndDate] = useState(daysAgo(1));
+  const [startDate, setStartDate] = useState(startOfCurrentMonth());
+  const [endDate, setEndDate] = useState(today());
   const [data, setData] = useState<OverviewData | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
