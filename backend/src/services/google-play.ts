@@ -85,7 +85,7 @@ async function fetchListingHtml(url: URL): Promise<string> {
     try {
       response = await fetch(current, {
         redirect: "manual",
-        headers: { "user-agent": "JourneyAnalytics/1.0", accept: "text/html" },
+        headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "accept-language": "en-US,en;q=0.9" },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
     } catch {
@@ -204,6 +204,8 @@ function extractPlayStoreMetadata(html: string): { latestVersion: string | null;
 
 export async function getGooglePlayMetadata(appUrl: string): Promise<{ latestVersion: string | null; lastUpdated: string | null }> {
   const listingUrl = assertPlayListingUrl(appUrl);
+  listingUrl.searchParams.set("hl", "en");
+  listingUrl.searchParams.set("gl", "US");
   const html = await fetchListingHtml(listingUrl);
   return extractPlayStoreMetadata(html);
 }
