@@ -297,10 +297,10 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="sticky top-[64px] z-30 -mx-2 px-2 py-2">
+        <div className="sticky top-[64px] z-40 -mx-2 bg-app px-2 pb-2 pt-1">
           <div className="relative">
             {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 px-1 py-1 text-[11px] font-medium text-secondary" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
               <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
                 <div className="relative" ref={versionRef}>
@@ -321,9 +321,9 @@ export function OverviewPage(props: Props) {
                   </div>}
                 </div>
                 <div>
-                  {app && <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-1.5 text-xs">
-                    <div className="flex items-center gap-2"><span className="text-muted">Latest Version</span><span className="font-medium text-secondary">{playMetadata.latestVersion || "—"}</span></div>
-                    <div className="flex items-center gap-2"><span className="text-muted">Last Update</span><span className="font-medium text-secondary">{formattedLastUpdate}</span></div>
+                  {app && <div className="mb-2 flex min-h-5 flex-row flex-nowrap items-center gap-x-6 whitespace-nowrap text-xs">
+                    <div className="inline-flex items-center gap-2"><span className="text-muted">Latest Version</span><strong className="font-semibold text-primary">{playMetadata.latestVersion || "—"}</strong></div>
+                    <div className="inline-flex items-center gap-2"><span className="text-muted">Last Update</span><strong className="font-semibold text-primary">{formattedLastUpdate}</strong></div>
                   </div>}
                   <label className="label">Date range</label>
                   <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />

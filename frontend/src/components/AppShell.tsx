@@ -1,5 +1,5 @@
-import { ChevronLeft, Grid2X2, LayoutDashboard, Menu, Moon, RefreshCw, Sun, Workflow } from "lucide-react";
-import { useEffect, useState, type PropsWithChildren } from "react";
+import { Grid2X2, LayoutDashboard, Menu, Moon, RefreshCw, Sun, Workflow } from "lucide-react";
+import { useState, type PropsWithChildren } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
 import { useWorkspace } from "../state/WorkspaceContext";
@@ -29,15 +29,7 @@ function initials(profile: Profile) {
 
 export function AppShell({ profile, googleConnected = false, playStoreUrl, children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => { try { return localStorage.getItem("sidebar-collapsed") === "1"; } catch { return false; } });
-  const [sidebarHoverExpanded, setSidebarHoverExpanded] = useState(false);
-  const sidebarExpanded = !sidebarCollapsed || sidebarHoverExpanded;
-  useEffect(() => { try { localStorage.setItem("sidebar-collapsed", sidebarCollapsed ? "1" : "0"); } catch { /* ignore */ } }, [sidebarCollapsed]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") { event.preventDefault(); setSidebarCollapsed((c) => !c); } };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const sidebarExpanded = true;
   const location = useLocation();
   const { theme, setTheme, refresh, refreshing, toastMessage } = useWorkspace();
   const title = pageTitles[location.pathname] ?? "GA4 Journey Analytics";
@@ -49,8 +41,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
   return (
     <div className="min-h-screen bg-app text-primary">
       {mobileOpen && <button className="fixed inset-0 z-40 bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex ${sidebarExpanded ? "w-[250px]" : "w-[76px]"} flex-col bg-nav px-4 py-5 text-slate-300 transition-[width,transform] duration-200 md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`} onMouseEnter={() => { if (sidebarCollapsed) setSidebarHoverExpanded(true); }} onMouseLeave={() => setSidebarHoverExpanded(false)}>
-        <button onClick={() => setSidebarCollapsed((current) => !current)} data-collapsed={sidebarCollapsed} className="sidebar-toggle absolute -right-3.5 top-[26px] z-10 hidden h-7 w-7 place-items-center rounded-full border border-white/20 bg-indigo-500 text-white shadow-lg hover:bg-indigo-400 md:grid" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={`${sidebarCollapsed ? "Expand" : "Collapse"} sidebar (Ctrl+B)`}><ChevronLeft size={15} /></button>
+      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[250px] flex-col bg-nav px-4 py-5 text-slate-300 md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="px-2">
           <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
             {sidebarExpanded && <span><span className="block text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block text-[11px] text-slate-400">GA4 Product Analytics</span></span>}
@@ -73,7 +64,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
         </div>
       </aside>
 
-      <div className={sidebarCollapsed ? "md:pl-[76px]" : "md:pl-[250px]"}>
+      <div className="md:pl-[250px]">
         <header className="sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
@@ -100,7 +91,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
             </a> : <span className="ml-1 grid h-8 w-8 place-items-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{initials(profile)}</span>}
           </div>
         </header>
-        <main key={location.pathname} className="app-main anim-rise mx-auto max-w-[1680px] px-4 py-6 sm:px-8 sm:py-9">{children}</main>
+        <main key={location.pathname} className="app-main mx-auto max-w-[1680px] px-4 pb-6 pt-3 sm:px-8 sm:pb-9 sm:pt-4">{children}</main>
       </div>
       {toastMessage && <div role={toastMessage.kind === "error" ? "alert" : "status"} className={`fixed right-4 top-[82px] z-[70] max-w-[min(90vw,440px)] rounded-lg border px-4 py-3 text-sm shadow-lg ${toastMessage.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{toastMessage.message}</div>}
     </div>
