@@ -247,7 +247,12 @@ export function OverviewPage(props: Props) {
     return () => { active = false; };
   }, [appId, app?.packageName, app?.appUrl]);
   const formattedLastUpdate = playMetadata.lastUpdated
-    ? new Date(playMetadata.lastUpdated).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    ? (() => {
+        const updated = new Date(playMetadata.lastUpdated!);
+        const day = String(updated.getDate()).padStart(2, "0");
+        const month = updated.toLocaleDateString("en-GB", { month: "short" });
+        return `${day} ${month}, ${updated.getFullYear()}`;
+      })()
     : "—";
 
   useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);

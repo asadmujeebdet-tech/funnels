@@ -52,7 +52,6 @@ export function AppShell({ profile, googleConnected = false, children }: Props) 
         <button onClick={() => setSidebarCollapsed((current) => !current)} data-collapsed={sidebarCollapsed} className="sidebar-toggle absolute -right-3.5 top-[26px] z-10 hidden h-7 w-7 place-items-center rounded-full border border-white/20 bg-indigo-500 text-white shadow-lg hover:bg-indigo-400 md:grid" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={`${sidebarCollapsed ? "Expand" : "Collapse"} sidebar (Ctrl+B)`}><ChevronLeft size={15} /></button>
         <div className="px-2">
           <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
-            <span className={sidebarExpanded ? "hidden" : "sr-only"} aria-hidden="true" />
             {sidebarExpanded && <span><span className="block text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block text-[11px] text-slate-400">GA4 Product Analytics</span></span>}
           </NavLink>
         </div>
