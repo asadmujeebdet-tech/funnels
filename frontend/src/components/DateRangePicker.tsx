@@ -130,7 +130,7 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
               <div className="flex items-start gap-3" onMouseLeave={() => setHover("")}>
                 <button type="button" aria-label="Previous month" className="mt-0.5 rounded-lg p-1.5 text-secondary hover:bg-surface-soft" onClick={() => shift(-1)}><ChevronLeft size={16} /></button>
                 <Month year={view.y} month={view.m} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} />
-                <div className="hidden md:block"><Month year={currentMonth.getFullYear()} month={currentMonth.getMonth()} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} /></div>
+                {view.y !== currentMonth.getFullYear() || view.m !== currentMonth.getMonth() ? <div className="hidden md:block"><Month year={currentMonth.getFullYear()} month={currentMonth.getMonth()} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} /></div> : null}
                 <button type="button" aria-label="Next month" className="mt-0.5 rounded-lg p-1.5 text-secondary hover:bg-surface-soft" onClick={() => shift(1)}><ChevronRight size={16} /></button>
               </div>
             </div>
