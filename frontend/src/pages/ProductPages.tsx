@@ -12,6 +12,7 @@ import {
   ChevronUp,
   CircleAlert,
   ExternalLink,
+  Play,
     ImagePlus,
   Layers,
   GripVertical,
@@ -116,10 +117,11 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
 
 function AppIdentity({ app }: { app: Application }) {
   const playUrl = app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || "";
-  return <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-    <IconTile app={app} size="lg" />
-    <h1 className="max-w-full truncate text-2xl font-semibold tracking-tight text-primary lg:text-[28px]">{app.name}</h1>
-    {app.packageName && playUrl && <a className="inline-flex max-w-full items-center gap-1 truncate font-mono text-xs text-indigo-600 hover:underline" href={playUrl} target="_blank" rel="noreferrer">{app.packageName}<ExternalLink size={11} /></a>}
+  return <div className="flex items-center justify-center gap-3">
+    <IconTile app={app} size="md" />
+    {playUrl && <a href={playUrl} target="_blank" rel="noreferrer" aria-label={`Open ${app.name} in Google Play`} title="Open in Google Play" className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-emerald-600 transition hover:border-emerald-400 hover:bg-emerald-500/10">
+      <Play size={18} fill="currentColor" />
+    </a>}
   </div>;
 }
 
@@ -232,6 +234,21 @@ export function OverviewPage(props: Props) {
   const requestSequence = useRef(0);
   const navigate = useNavigate();
   const app = apps.find((item) => item.id === appId);
+  const [playMetadata, setPlayMetadata] = useState<{ latestVersion: string | null; lastUpdated: string | null }>({ latestVersion: null, lastUpdated: null });
+  useEffect(() => {
+    let active = true;
+    setPlayMetadata({ latestVersion: null, lastUpdated: null });
+    if (!appId || !app?.packageName && !app?.appUrl) return () => { active = false; };
+    services.googlePlayMetadata(appId).then((metadata) => {
+      if (active) setPlayMetadata(metadata);
+    }).catch(() => {
+      if (active) setPlayMetadata({ latestVersion: null, lastUpdated: null });
+    });
+    return () => { active = false; };
+  }, [appId, app?.packageName, app?.appUrl]);
+  const formattedLastUpdate = playMetadata.lastUpdated
+    ? new Date(playMetadata.lastUpdated).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    : "—";
 
   useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);
   useEffect(() => {
@@ -286,7 +303,13 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        {app && <div className="anim-rise mb-5 flex justify-center"><AppIdentity app={app} /></div>}
+        {app && <div className="anim-rise mb-5 flex flex-wrap items-center justify-between gap-4">
+          <AppIdentity app={app} />
+          <div className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+            <div><span className="text-secondary">Latest Version: </span><span className="font-semibold text-primary">{playMetadata.latestVersion || "—"}</span></div>
+            <div><span className="text-secondary">Last Update: </span><span className="font-semibold text-primary">{formattedLastUpdate}</span></div>
+          </div>
+        </div>}
         <div className="relative z-30">
           <Card className="relative p-4 lg:p-5">
             {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
@@ -335,17 +358,20 @@ export function OverviewPage(props: Props) {
 
 type FunnelSummary = OverviewData["funnels"][number];
 const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0 }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
-  const rows = funnel.events.map((event, position) => {
-    const previous = funnel.events[position - 1];
-    const drop = position === 0 || !previous || previous.activeUsers === 0 ? null : event.dropPercentage;
-    return { ...event, drop };
-  });
-  const maxUsers = Math.max(1, ...rows.map((row) => row.activeUsers));
-  const maxCount = Math.max(1, ...rows.map((row) => row.eventCount));
-  const maxDrop = Math.max(0, ...rows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
-  const maxGain = Math.max(0, ...rows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
+  const rows = funnel.events.map((event) => ({ ...event }));
   const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
   const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
+  const displayRows = sortedRows.map((event, index) => {
+    const previous = sortedRows[index - 1];
+    const drop = !previous || previous.activeUsers === 0
+      ? null
+      : ((previous.activeUsers - event.activeUsers) / previous.activeUsers) * 100;
+    return { ...event, drop };
+  });
+  const maxUsers = Math.max(1, ...displayRows.map((row) => row.activeUsers));
+  const maxCount = Math.max(1, ...displayRows.map((row) => row.eventCount));
+  const maxDrop = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
+  const maxGain = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
   const sortHeader = (key: "activeUsers" | "eventCount", label: string) => (
     <th className="w-1/4 px-4 py-3.5 text-center font-bold" aria-sort={sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
@@ -365,7 +391,7 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
       </div>
       <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
-        <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => {
+        <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
           const cell = "heat-cell w-1/4 px-4 py-3 text-center text-sm tabular-nums";
           const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">

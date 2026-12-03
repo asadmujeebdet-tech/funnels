@@ -29,6 +29,8 @@ function initials(profile: Profile) {
 export function AppShell({ profile, googleConnected = false, children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => { try { return localStorage.getItem("sidebar-collapsed") === "1"; } catch { return false; } });
+  const [sidebarHoverExpanded, setSidebarHoverExpanded] = useState(false);
+  const sidebarExpanded = !sidebarCollapsed || sidebarHoverExpanded;
   useEffect(() => { try { localStorage.setItem("sidebar-collapsed", sidebarCollapsed ? "1" : "0"); } catch { /* ignore */ } }, [sidebarCollapsed]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") { event.preventDefault(); setSidebarCollapsed((c) => !c); } };
@@ -46,27 +48,27 @@ export function AppShell({ profile, googleConnected = false, children }: Props) 
   return (
     <div className="min-h-screen bg-app text-primary">
       {mobileOpen && <button className="fixed inset-0 z-40 bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex ${sidebarCollapsed ? "w-[76px]" : "w-[250px]"} flex-col bg-nav px-4 py-5 text-slate-300 transition-[width,transform] duration-200 md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-50 flex ${sidebarExpanded ? "w-[250px]" : "w-[76px]"} flex-col bg-nav px-4 py-5 text-slate-300 transition-[width,transform] duration-200 md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`} onMouseEnter={() => { if (sidebarCollapsed) setSidebarHoverExpanded(true); }} onMouseLeave={() => setSidebarHoverExpanded(false)}>
         <button onClick={() => setSidebarCollapsed((current) => !current)} data-collapsed={sidebarCollapsed} className="sidebar-toggle absolute -right-3.5 top-[26px] z-10 hidden h-7 w-7 place-items-center rounded-full border border-white/20 bg-indigo-500 text-white shadow-lg hover:bg-indigo-400 md:grid" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={`${sidebarCollapsed ? "Expand" : "Collapse"} sidebar (Ctrl+B)`}><ChevronLeft size={15} /></button>
         <div className="px-2">
-          <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarCollapsed ? "justify-center" : "gap-3"}`}>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500 text-white"><Workflow size={21} /></span>
-            {!sidebarCollapsed && <span><span className="block text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block text-[11px] text-slate-400">GA4 Product Analytics</span></span>}
+          <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
+            <span className={sidebarExpanded ? "hidden" : "sr-only"} aria-hidden="true" />
+            {sidebarExpanded && <span><span className="block text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block text-[11px] text-slate-400">GA4 Product Analytics</span></span>}
           </NavLink>
         </div>
-        <p className={`mt-9 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500 ${sidebarCollapsed ? "sr-only" : ""}`}>Workspace</p>
+        <p className={`mt-9 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500 ${sidebarExpanded ? "" : "sr-only"}`}>Workspace</p>
         <nav className="mt-3 flex-1 space-y-1" aria-label="Primary navigation">
           {nav.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} onClick={() => setMobileOpen(false)} aria-label={label} className={({ isActive }) => `group relative flex items-center rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors ${sidebarCollapsed ? "justify-center" : "gap-3"} ${isActive ? "bg-gradient-to-r from-indigo-500/25 to-indigo-500/5 text-white ring-1 ring-inset ring-indigo-400/20" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}>
-              <Icon size={17} strokeWidth={1.8} />{!sidebarCollapsed && <span className="nav-label">{label}</span>}{sidebarCollapsed && <span className="nav-tip absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg">{label}</span>}
+            <NavLink key={to} to={to} onClick={() => setMobileOpen(false)} aria-label={label} className={({ isActive }) => `group relative flex items-center rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors ${sidebarExpanded ? "gap-3" : "justify-center"} ${isActive ? "bg-gradient-to-r from-indigo-500/25 to-indigo-500/5 text-white ring-1 ring-inset ring-indigo-400/20" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}>
+              <Icon size={17} strokeWidth={1.8} />{sidebarExpanded && <span className="nav-label">{label}</span>}{!sidebarExpanded && <span className="nav-tip absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg">{label}</span>}
             </NavLink>
           ))}
         </nav>
         <div className="border-t border-white/10 pt-4">
-          <div className={`flex items-center rounded-lg px-2 py-2 ${sidebarCollapsed ? "justify-center" : "gap-3"}`}>
+          <div className={`flex items-center rounded-lg px-2 py-2 ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-xs font-bold text-indigo-200">{initials(profile)}</span>
-            {!sidebarCollapsed && <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-white">{profile.name || "Account"}</p><p className="truncate text-[11px] text-slate-500">{profile.email}</p></div>}
-            <span className="ml-auto rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">Shared</span>
+            {sidebarExpanded && <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-white">{profile.name || "Account"}</p><p className="truncate text-[11px] text-slate-500">{profile.email}</p></div>}
+            {sidebarExpanded && <span className="ml-auto rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">Shared</span>}
           </div>
         </div>
       </aside>
