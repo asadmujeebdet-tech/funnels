@@ -5,7 +5,6 @@ type Props = { start: string; end: string; max: string; onChange: (start: string
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const parse = (v: string) => { const [y, m, day] = v.split("-").map(Number); return new Date(y!, m! - 1, day!); };
-const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const fmt = (v: string) => parse(v).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const WEEK = ["S", "M", "T", "W", "T", "F", "S"];
