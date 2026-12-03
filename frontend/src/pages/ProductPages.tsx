@@ -299,7 +299,7 @@ export function OverviewPage(props: Props) {
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
         <div className="sticky top-[64px] z-30 -mx-2 px-2 py-2">
           <div className="relative">
-            {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
+            {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 px-1 py-1 text-[11px] font-medium text-secondary" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
             <div className="flex flex-col gap-4">
               <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
