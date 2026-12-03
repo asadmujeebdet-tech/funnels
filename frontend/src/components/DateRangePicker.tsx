@@ -1,5 +1,5 @@
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Props = { start: string; end: string; max: string; onChange: (start: string, end: string) => void };
 
@@ -7,7 +7,7 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const parse = (v: string) => { const [y, m, d] = v.split("-").map(Number); return new Date(y!, m! - 1, d!); };
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const fmt = (v: string) => parse(v).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const WEEK = ["S", "M", "T", "W", "T", "F", "S"];
 
 function presets(max: string) {
@@ -28,25 +28,33 @@ function presets(max: string) {
   ] as const;
 }
 
-function Month({ year, month, from, to, hover, max, onPick, onHover }: { year: number; month: number; from: string; to: string; hover: string; max: string; onPick: (v: string) => void; onHover: (v: string) => void }) {
+function Month({ year, month, from, to, max, onPick }: {
+  year: number; month: number; from: string; to: string; max: string; onPick: (value: string) => void;
+}) {
   const first = new Date(year, month, 1).getDay();
   const days = new Date(year, month + 1, 0).getDate();
   const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => iso(new Date(year, month, i + 1)))];
-  const rangeEnd = to || hover;
-  const [lo, hi] = rangeEnd && rangeEnd < from ? [rangeEnd, from] : [from, rangeEnd];
   return (
-    <div className="w-[208px]">
-      <p className="mb-2 text-center text-sm font-semibold text-primary">{MONTHS[month]} {year}</p>
-      <div className="grid grid-cols-7 text-center text-[11px] font-medium text-muted">{WEEK.map((w, i) => <span key={i} className="py-1">{w}</span>)}</div>
-      <div className="grid grid-cols-7">
+    <div className="w-[204px] shrink-0">
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-[13px] font-semibold tracking-wide text-white">{MONTHS[month]} {year}</span>
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="Previous month" onClick={() => onPick("PREV")} className="rounded-md p-1 text-white/75 hover:bg-white/10 hover:text-white"><ChevronLeft size={17} /></button>
+          <button type="button" aria-label="Next month" onClick={() => onPick("NEXT")} className="rounded-md p-1 text-white/75 hover:bg-white/10 hover:text-white"><ChevronRight size={17} /></button>
+        </div>
+      </div>
+      <div className="mb-1 grid grid-cols-7 border-b border-white/10 pb-2 text-center text-[10px] font-medium text-white/55">
+        {WEEK.map((w, i) => <span key={i}>{w}</span>)}
+      </div>
+      <div className="grid grid-cols-7 gap-y-1">
         {cells.map((value, i) => {
-          if (!value) return <span key={i} />;
+          if (!value) return <span key={`blank-${i}`} className="h-[27px]" />;
           const disabled = value > max;
-          const isEdge = value === lo || value === hi;
-          const inRange = lo && hi && value > lo && value < hi;
+          const selected = value === from || value === to;
+          const inRange = from && to && value > (from < to ? from : to) && value < (from < to ? to : from);
           return (
-            <button key={value} type="button" disabled={disabled} onClick={() => onPick(value)} onMouseEnter={() => onHover(value)}
-              className={`h-8 text-xs tabular-nums transition-colors ${isEdge ? "rounded-full bg-indigo-600 font-semibold text-white" : inRange ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200" : "rounded-full text-primary hover:bg-surface-soft"} ${disabled ? "cursor-not-allowed opacity-30" : ""}`}>
+            <button key={value} type="button" disabled={disabled} onClick={() => onPick(value)}
+              className={`mx-auto flex h-[27px] w-[27px] items-center justify-center rounded-full text-[11px] tabular-nums transition-colors ${selected ? "border border-white/80 bg-white text-[#202020] font-semibold" : inRange ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/10"} ${disabled ? "cursor-not-allowed opacity-25" : ""}`}>
               {Number(value.slice(8))}
             </button>
           );
@@ -60,11 +68,12 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState(start);
   const [to, setTo] = useState(end);
-  const [hover, setHover] = useState("");
-  const [view, setView] = useState(() => { const d = parse(end); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const [presetOpen, setPresetOpen] = useState(false);
+  const maxDate = parse(max);
+  const [startView, setStartView] = useState(() => ({ y: maxDate.getFullYear(), m: maxDate.getMonth() }));
+  const [endView, setEndView] = useState(() => ({ y: maxDate.getFullYear(), m: maxDate.getMonth() }));
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [place, setPlace] = useState<{ up: boolean; maxH: number }>({ up: false, maxH: 520 });
   const list = useMemo(() => presets(max), [max]);
   const active = list.find((p) => p.range[0] === start && p.range[1] === end)?.label ?? "Custom";
 
@@ -72,37 +81,39 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
     if (!open) return;
     const close = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", close); document.addEventListener("keydown", esc);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
 
-  // Fit the popup inside the viewport so Apply / Cancel are always visible (flip upward if there is more room)
-  useLayoutEffect(() => {
-    if (!open) return;
-    const fit = () => {
-      const rect = trigger.current?.getBoundingClientRect();
-      if (!rect) return;
-      const below = window.innerHeight - rect.bottom - 16;
-      const above = rect.top - 16;
-      const up = below < 400 && above > below;
-      setPlace({ up, maxH: Math.max(280, Math.min(560, up ? above : below)) });
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [open]);
-
   function toggle() {
-    if (!open) { setFrom(start); setTo(end); setHover(""); const d = parse(max); setView({ y: d.getFullYear(), m: d.getMonth() }); }
-    setOpen((o) => !o);
+    if (!open) {
+      setFrom(start); setTo(end); setPresetOpen(false);
+      const d = parse(max);
+      setStartView({ y: d.getFullYear(), m: d.getMonth() });
+      setEndView({ y: d.getFullYear(), m: d.getMonth() });
+    }
+    setOpen((value) => !value);
   }
-  function pick(value: string) {
-    if (!from || to) { setFrom(value); setTo(""); return; }
-    if (value < from) { setTo(from); setFrom(value); } else setTo(value);
+
+  function shift(which: "start" | "end", amount: number) {
+    const view = which === "start" ? startView : endView;
+    const d = new Date(view.y, view.m + amount, 1);
+    const next = { y: d.getFullYear(), m: d.getMonth() };
+    if (which === "start") setStartView(next); else setEndView(next);
   }
-  function shift(n: number) { const d = new Date(view.y, view.m + n, 1); setView({ y: d.getFullYear(), m: d.getMonth() }); }
-  const currentMonth = new Date(view.y, view.m, 1);
-  const canApply = Boolean(from && to);
+
+  function pickStart(value: string) {
+    setFrom(value);
+    if (to && value > to) setTo("");
+  }
+
+  function pickEnd(value: string) {
+    if (from && value < from) setFrom(value);
+    setTo(value);
+  }
+
+  const canApply = Boolean(from && to && from <= to);
 
   return (
     <div ref={root} className="relative">
@@ -111,34 +122,41 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
         <span className="truncate text-sm text-primary">{fmt(start)} – {fmt(end)}</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Select date range" style={{ maxHeight: place.maxH }} className={`anim-pop absolute right-0 z-50 flex w-max max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-xl ${place.up ? "bottom-full mb-2" : "top-full mt-2"}`}>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
-            <ul className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-line p-2 md:w-36 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:border-b-0 md:border-r">
-              {[...list, { label: "Custom", range: [from, to] as const }].map((p) => (
-                <li key={p.label}>
-                  <button type="button" className={`w-full whitespace-nowrap rounded-lg px-3 py-1.5 text-left text-[13px] ${active === p.label && p.label !== "Custom" || (p.label === "Custom" && active === "Custom") ? "bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200" : "text-secondary hover:bg-surface-soft"}`}
-                    onClick={() => { if (p.label === "Custom") return; onChange(p.range[0], p.range[1]); setOpen(false); }}>{p.label}</button>
-                </li>
-              ))}
-            </ul>
-            <div className="min-w-0 p-4 md:overflow-y-auto">
-              <div className="mb-3 flex items-center gap-2 text-xs">
-                <span className="flex-1 whitespace-nowrap rounded-lg border border-line px-3 py-2 text-primary">{from ? fmt(from) : "Start date"}</span>
-                <span className="text-muted">–</span>
-                <span className="flex-1 whitespace-nowrap rounded-lg border border-line px-3 py-2 text-primary">{to ? fmt(to) : "End date"}</span>
-              </div>
-              <div className="flex items-start gap-3" onMouseLeave={() => setHover("")}>
-                <button type="button" aria-label="Previous month" className="mt-0.5 rounded-lg p-1.5 text-secondary hover:bg-surface-soft" onClick={() => shift(-1)}><ChevronLeft size={16} /></button>
-                <Month year={view.y} month={view.m} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} />
-                {view.y !== currentMonth.getFullYear() || view.m !== currentMonth.getMonth() ? <div className="hidden md:block"><Month year={currentMonth.getFullYear()} month={currentMonth.getMonth()} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} /></div> : null}
-                <button type="button" aria-label="Next month" className="mt-0.5 rounded-lg p-1.5 text-secondary hover:bg-surface-soft" onClick={() => shift(1)}><ChevronRight size={16} /></button>
-              </div>
+        <div role="dialog" aria-label="Select date range" className="anim-pop absolute right-0 z-50 flex w-[min(476px,calc(100vw-2rem))] flex-col overflow-visible rounded-2xl border border-white/10 bg-[#202020] text-white shadow-2xl top-full mt-2">
+          <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
+            <span className="text-sm font-medium text-white">Select date range</span>
+            <ChevronDown size={15} className="text-white/65" />
+          </div>
+          <div className="flex justify-end px-4 pt-3">
+            <div className="relative">
+              <button type="button" onClick={() => setPresetOpen((value) => !value)} className="flex items-center gap-2 rounded-md border border-white/35 px-3 py-2 text-xs text-white hover:bg-white/10">
+                {active === "Custom" ? "Auto date range" : active}<ChevronDown size={13} />
+              </button>
+              {presetOpen && (
+                <div className="absolute right-0 top-full z-[60] mt-1 min-w-[170px] overflow-hidden rounded-lg border border-white/15 bg-[#292929] py-1 shadow-xl">
+                  {list.map((p) => (
+                    <button key={p.label} type="button" className={`block w-full px-3 py-2 text-left text-xs hover:bg-white/10 ${active === p.label ? "text-white" : "text-white/75"}`}
+                      onClick={() => { setFrom(p.range[0]); setTo(p.range[1]); setPresetOpen(false); const s = parse(p.range[0]); const e = parse(p.range[1]); setStartView({ y: s.getFullYear(), m: s.getMonth() }); setEndView({ y: e.getFullYear(), m: e.getMonth() }); }}>{p.label}</button>
+                  ))}
+                  <button type="button" className="block w-full px-3 py-2 text-left text-xs text-white/75 hover:bg-white/10" onClick={() => setPresetOpen(false)}>Custom</button>
+                </div>
+              )}
             </div>
           </div>
-          {/* Footer sits outside the scroll area, so Apply never gets pushed off-screen */}
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3">
-            <button type="button" className="button-secondary !py-2 text-xs" onClick={() => setOpen(false)}>Cancel</button>
-            <button type="button" className="button-primary !py-2 text-xs" disabled={!canApply} onClick={() => { onChange(from, to); setOpen(false); }}>Apply</button>
+          <div className="grid grid-cols-2 gap-3 px-4 pb-4 pt-3">
+            <section>
+              <p className="mb-3 text-center text-xs font-semibold text-white/90">Start Date</p>
+              <Month year={startView.y} month={startView.m} from={from} to={to} max={max} onPick={(v) => v === "PREV" ? shift("start", -1) : v === "NEXT" ? shift("start", 1) : pickStart(v)} />
+            </section>
+            <section>
+              <p className="mb-3 text-center text-xs font-semibold text-white/90">End Date</p>
+              <Month year={endView.y} month={endView.m} from={from} to={to} max={max} onPick={(v) => v === "PREV" ? shift("end", -1) : v === "NEXT" ? shift("end", 1) : pickEnd(v)} />
+            </section>
+          </div>
+          <div className="flex items-center justify-end gap-3 border-t border-white/10 px-4 py-3">
+            <button type="button" className="rounded-lg px-3 py-2 text-xs font-medium text-white/55 hover:bg-white/10 hover:text-white" onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" disabled={!canApply} onClick={() => { onChange(from, to); setOpen(false); }}
+              className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#202020] hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-35">Apply</button>
           </div>
         </div>
       )}
