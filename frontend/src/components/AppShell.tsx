@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, Grid2X2, LayoutDashboard, Menu, Moon, RefreshCw, Sun, Workflow } from "lucide-react";
+import { ChevronLeft, Grid2X2, LayoutDashboard, Menu, Moon, RefreshCw, Sun, Workflow } from "lucide-react";
 import { useEffect, useState, type PropsWithChildren } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
