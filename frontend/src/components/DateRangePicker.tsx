@@ -9,8 +9,8 @@ const fmt = (v: string) => parse(v).toLocaleDateString("en-GB", { day: "2-digit"
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const WEEK = ["S", "M", "T", "W", "T", "F", "S"];
 
-function Month({ year, month, from, to, max, onPick, onShift }: {
-  year: number; month: number; from: string; to: string; max: string;
+function Month({ year, month, from, to, selectedDate, max, onPick, onShift }: {
+  year: number; month: number; from: string; to: string; selectedDate: string; max: string;
   onPick: (value: string) => void; onShift: (amount: number) => void;
 }) {
   const first = new Date(year, month, 1).getDay();
@@ -32,7 +32,7 @@ function Month({ year, month, from, to, max, onPick, onShift }: {
           const disabled = value > max;
           const low = from && to && from < to ? from : to && from > to ? to : from;
           const high = from && to && from < to ? to : to && from > to ? from : to;
-          const selected = value === from || value === to;
+          const selected = value === selectedDate;
           const inRange = Boolean(low && high && value > low && value < high);
           return <button key={value} type="button" disabled={disabled} onClick={() => onPick(value)}
             className={`mx-auto flex h-[27px] w-[27px] items-center justify-center rounded-full text-[11px] tabular-nums transition-colors ${selected ? "bg-indigo-500 font-semibold text-white shadow" : inRange ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/10"} ${disabled ? "cursor-not-allowed opacity-25" : ""}`}>
@@ -101,11 +101,11 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
           <div className="grid grid-cols-2 gap-3 px-4 pb-4 pt-3">
             <section>
               <p className="mb-3 text-center text-xs font-semibold text-white/90">From</p>
-              <Month year={fromView.y} month={fromView.m} from={from} to={to} max={max} onPick={chooseFrom} onShift={(amount) => shift("from", amount)} />
+              <Month year={fromView.y} month={fromView.m} from={from} to={to} selectedDate={from} max={max} onPick={chooseFrom} onShift={(amount) => shift("from", amount)} />
             </section>
             <section>
               <p className="mb-3 text-center text-xs font-semibold text-white/90">To</p>
-              <Month year={toView.y} month={toView.m} from={from} to={to} max={max} onPick={chooseTo} onShift={(amount) => shift("to", amount)} />
+              <Month year={toView.y} month={toView.m} from={from} to={to} selectedDate={to} max={max} onPick={chooseTo} onShift={(amount) => shift("to", amount)} />
             </section>
           </div>
           <div className="flex items-center justify-end gap-3 border-t border-white/10 px-4 py-3">
