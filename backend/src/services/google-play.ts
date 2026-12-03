@@ -155,7 +155,7 @@ async function verifyIconLoads(value: string): Promise<string> {
 function decodeHtmlText(value: string): string {
   return value.replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
     .replace(/&#0*39;|&#x0*27;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
-    .replace(/&#(\\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)));
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)));
 }
 
 function findJsonLdValues(value: unknown, result: { version?: string; date?: string }): void {
@@ -173,26 +173,26 @@ function findJsonLdValues(value: unknown, result: { version?: string; date?: str
 
 function extractPlayStoreMetadata(html: string): { latestVersion: string | null; lastUpdated: string | null } {
   const values: { version?: string; date?: string } = {};
-  for (const match of html.matchAll(/<script\\b[^>]*type=["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try { findJsonLdValues(JSON.parse(decodeHtmlText(match[1].trim())), values); } catch { /* Ignore malformed structured data. */ }
   }
-  const meta = [...html.matchAll(/<meta\\b[^>]*>/gi)].map(([tag]) => ({
+  const meta = [...html.matchAll(/<meta\b[^>]*>/gi)].map(([tag]) => ({
     key: (getAttribute(tag, "itemprop") ?? getAttribute(tag, "property") ?? getAttribute(tag, "name") ?? "").toLowerCase(),
     value: getAttribute(tag, "content"),
   }));
   if (!values.version) values.version = meta.find((item) => item.key === "softwareversion")?.value;
   if (!values.date) values.date = meta.find((item) => ["datemodified", "datepublished"].includes(item.key))?.value;
   if (!values.version) {
-    const match = /["']softwareVersion["']\\s*:\\s*["']([^"']+)["']/i.exec(html);
+    const match = /["']softwareVersion["']\s*:\s*["']([^"']+)["']/i.exec(html);
     if (match) values.version = decodeHtmlText(match[1]);
   }
   if (!values.date) {
-    const match = /["'](?:dateModified|datePublished|lastUpdated)["']\\s*:\\s*["']([^"']+)["']/i.exec(html);
+    const match = /["'](?:dateModified|datePublished|lastUpdated)["']\s*:\s*["']([^"']+)["']/i.exec(html);
     if (match) values.date = decodeHtmlText(match[1]);
   }
   if (!values.date) {
-    const text = html.replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ");
-    const match = /Updated on\\s+([A-Za-z]{3,9}\\s+\\d{1,2},?\\s+\\d{4}|\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4})/i.exec(decodeHtmlText(text));
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const match = /Updated on\s+([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/i.exec(decodeHtmlText(text));
     if (match) values.date = match[1];
   }
   const parsedDate = values.date ? new Date(values.date) : null;
