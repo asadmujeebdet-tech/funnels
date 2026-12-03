@@ -324,17 +324,21 @@ export function OverviewPage(props: Props) {
 
 type FunnelSummary = OverviewData["funnels"][number];
 const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0 }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
-  const rows = funnel.events.map((event, position) => {
-    const previous = funnel.events[position - 1];
-    const drop = position === 0 || !previous || previous.activeUsers === 0 ? null : event.dropPercentage;
+  const rows = funnel.events;
+  const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
+  const orderedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
+  // Recalculate the change against the immediately preceding row in the visible order.
+  const sortedRows = orderedRows.map((event, index) => {
+    const previous = orderedRows[index - 1];
+    const drop = index === 0 ? null : !previous || previous.activeUsers === 0
+      ? null
+      : ((event.activeUsers - previous.activeUsers) / previous.activeUsers) * 100;
     return { ...event, drop };
   });
-  const maxUsers = Math.max(1, ...rows.map((row) => row.activeUsers));
-  const maxCount = Math.max(1, ...rows.map((row) => row.eventCount));
-  const maxDrop = Math.max(0, ...rows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
-  const maxGain = Math.max(0, ...rows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
-  const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
-  const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
+  const maxUsers = Math.max(1, ...sortedRows.map((row) => row.activeUsers));
+  const maxCount = Math.max(1, ...sortedRows.map((row) => row.eventCount));
+  const maxLoss = Math.max(0, ...sortedRows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
+  const maxGain = Math.max(0, ...sortedRows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
   const sortHeader = (key: "activeUsers" | "eventCount", label: string) => (
     <th className="w-1/4 px-4 py-3.5 text-center font-bold" aria-sort={sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
@@ -356,12 +360,12 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{sortedRows.map((event, i) => {
           const cell = "w-1/4 px-4 py-3 text-center text-sm tabular-nums";
-          const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
+          const dropStyle = event.drop === null ? undefined : event.drop < 0 ? heat(Math.abs(event.drop), maxLoss, "244,63,94") : event.drop > 0 ? heat(event.drop, maxGain, "16,185,129") : undefined;
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
             <td className="w-1/4 px-4 py-3 text-left font-mono text-[13px] font-medium text-primary">{event.eventName}</td>
             <td className={`heat-cell ${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
             <td className={`heat-cell ${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
-            <td className={`${dropStyle ? "heat-cell" : "heat-none"} ${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss font-bold">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain font-bold">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
+            <td className={`${dropStyle ? "heat-cell" : "heat-none"} ${cell} font-semibold`} style={dropStyle}>{i === 0 ? "—" : event.drop === null ? "N/A" : event.drop > 0 ? <span className="heat-gain font-bold">{`+${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-loss font-bold">{`${event.drop.toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
           </tr>;
         })}</tbody>
       </table></div></div></div>
