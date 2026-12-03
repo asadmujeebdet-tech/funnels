@@ -28,7 +28,9 @@ export const services = {
   deleteApp: async (id: string) => { await api.delete(`/apps/${id}`); },
   googlePlayIcon: async (appUrl: string) =>
     (await api.post<{ packageName: string; appIconUrl: string }>("/apps/google-play-icon", { appUrl })).data,
-  googlePlayMetadata: async (appId: string) =>\n    (await api.get<{ latestVersion: string | null; lastUpdated: string | null }>(`/apps/${appId}/google-play-metadata`)).data,\n  validateProperty: async (appId: string, propertyId: string) =>
+  googlePlayMetadata: async (appId: string) =>
+    (await api.get<{ latestVersion: string | null; lastUpdated: string | null }>(`/apps/${appId}/google-play-metadata`)).data,
+  validateProperty: async (appId: string, propertyId: string) =>
     (await api.post(`/apps/${appId}/ga4/validate-property`, { propertyId })).data,
   features: async (appId: string) => (await api.get<Feature[]>(`/apps/${appId}/features`)).data,
   reorderFeatures: async (appId: string, featureIds: string[]) => (await api.put(`/apps/${appId}/features/order`, { featureIds })).data,
