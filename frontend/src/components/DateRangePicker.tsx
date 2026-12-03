@@ -93,7 +93,7 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
   }, [open]);
 
   function toggle() {
-    if (!open) { setFrom(start); setTo(end); setHover(""); const d = parse(end); setView({ y: d.getFullYear(), m: d.getMonth() - 1 }); }
+    if (!open) { setFrom(start); setTo(end); setHover(""); const d = parse(max); setView({ y: d.getFullYear(), m: d.getMonth() }); }
     setOpen((o) => !o);
   }
   function pick(value: string) {
@@ -101,7 +101,7 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
     if (value < from) { setTo(from); setFrom(value); } else setTo(value);
   }
   function shift(n: number) { const d = new Date(view.y, view.m + n, 1); setView({ y: d.getFullYear(), m: d.getMonth() }); }
-  const next = new Date(view.y, view.m + 1, 1);
+  const currentMonth = new Date(view.y, view.m, 1);
   const canApply = Boolean(from && to);
 
   return (
@@ -130,7 +130,7 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
               <div className="flex items-start gap-3" onMouseLeave={() => setHover("")}>
                 <button type="button" aria-label="Previous month" className="mt-0.5 rounded-lg p-1.5 text-secondary hover:bg-surface-soft" onClick={() => shift(-1)}><ChevronLeft size={16} /></button>
                 <Month year={view.y} month={view.m} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} />
-                <div className="hidden md:block"><Month year={next.getFullYear()} month={next.getMonth()} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} /></div>
+                <div className="hidden md:block"><Month year={currentMonth.getFullYear()} month={currentMonth.getMonth()} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={setHover} /></div>
                 <button type="button" aria-label="Next month" className="mt-0.5 rounded-lg p-1.5 text-secondary hover:bg-surface-soft" onClick={() => shift(1)}><ChevronRight size={16} /></button>
               </div>
             </div>
