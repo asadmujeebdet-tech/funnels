@@ -29,7 +29,8 @@ function initials(profile: Profile) {
 
 export function AppShell({ profile, googleConnected = false, playStoreUrl, children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const sidebarExpanded = true;
+  const [sidebarHovered, setSidebarHovered] = useState(false);
+  const sidebarExpanded = mobileOpen || sidebarHovered;
   const location = useLocation();
   const { theme, setTheme, refresh, refreshing, toastMessage } = useWorkspace();
   const title = pageTitles[location.pathname] ?? "GA4 Journey Analytics";
@@ -41,10 +42,10 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
   return (
     <div className="min-h-screen bg-app text-primary">
       {mobileOpen && <button className="fixed inset-0 z-40 bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[250px] flex-col bg-nav px-4 py-5 text-slate-300 md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside onMouseEnter={() => setSidebarHovered(true)} onMouseLeave={() => setSidebarHovered(false)} className={`fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden bg-nav px-3 py-5 text-slate-300 transition-[width] duration-200 ease-out md:translate-x-0 ${sidebarExpanded ? "w-[250px]" : "w-[72px]"} ${mobileOpen ? "translate-x-0 w-[250px]" : "-translate-x-full md:translate-x-0"}`}>
         <div className="px-2">
           <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
-            {sidebarExpanded && <span><span className="block text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block text-[11px] text-slate-400">GA4 Product Analytics</span></span>}
+            {sidebarExpanded ? <span className="min-w-0"><span className="block whitespace-nowrap text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block whitespace-nowrap text-[11px] text-slate-400">GA4 Product Analytics</span></span> : <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-500/20 text-sm font-bold text-indigo-200">J</span>}
           </NavLink>
         </div>
         <p className={`mt-9 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500 ${sidebarExpanded ? "" : "sr-only"}`}>Workspace</p>
@@ -64,7 +65,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
         </div>
       </aside>
 
-      <div className="md:pl-[250px]">
+      <div className="md:pl-[72px]">
         <header className="sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
