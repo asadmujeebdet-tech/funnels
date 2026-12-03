@@ -12,7 +12,6 @@ import {
   ChevronUp,
   CircleAlert,
   ExternalLink,
-  Play,
     ImagePlus,
   Layers,
   GripVertical,
@@ -115,16 +114,6 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
   </div>;
 }
 
-function AppIdentity({ app }: { app: Application }) {
-  const playUrl = app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || "";
-  return <div className="flex items-center justify-center gap-3">
-    <IconTile app={app} size="md" />
-    {playUrl && <a href={playUrl} target="_blank" rel="noreferrer" aria-label={`Open ${app.name} in Google Play`} title="Open in Google Play" className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-emerald-600 transition hover:border-emerald-400 hover:bg-emerald-500/10">
-      <Play size={18} fill="currentColor" />
-    </a>}
-  </div>;
-}
-
 function formatEngagementTime(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return "—";
   const total = Math.floor(seconds);
@@ -148,7 +137,7 @@ function EventName({ name }: { name: string }) {
     catch { const t = document.createElement("textarea"); t.value = name; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
     setCopied(true); toast(`Copied “${name}”`); window.setTimeout(() => setCopied(false), 1400);
   }
-  return <button type="button" onClick={copy} title="Click to copy" className="group inline-flex max-w-full items-center gap-2 rounded-md px-1.5 py-0.5 text-left font-mono text-[13px] font-medium text-primary transition hover:bg-indigo-500/10"><span className="truncate">{name}</span>{copied ? <Check size={13} className="shrink-0 text-emerald-500" /> : <Copy size={13} className="shrink-0 text-muted opacity-0 transition group-hover:opacity-100" />}</button>;
+  return <button type="button" onClick={copy} title="Click to copy" className="group inline-flex max-w-full items-center gap-2 py-0.5 text-left font-mono text-[13px] font-medium text-primary outline-none focus-visible:ring-0"><span className="truncate">{name}</span>{copied ? <Check size={13} className="shrink-0 text-emerald-500" /> : <Copy size={13} className="shrink-0 text-muted opacity-0 transition group-hover:opacity-100" />}</button>;
 }
 
 function useCountUp(target: number | null, duration = 750) {
@@ -308,15 +297,8 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        {app && <div className="anim-rise mb-5 flex flex-wrap items-center justify-between gap-4">
-          <AppIdentity app={app} />
-          <div className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
-            <div><span className="text-secondary">Latest Version: </span><span className="font-semibold text-primary">{playMetadata.latestVersion || "—"}</span></div>
-            <div><span className="text-secondary">Last Update: </span><span className="font-semibold text-primary">{formattedLastUpdate}</span></div>
-          </div>
-        </div>}
-        <div className="relative z-30">
-          <Card className="relative p-4 lg:p-5">
+        <div className="sticky top-[64px] z-30 -mx-2 px-2 py-2">
+          <div className="relative">
             {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-medium text-indigo-600" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
             <div className="flex flex-col gap-4">
               <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:gap-5">
@@ -338,11 +320,17 @@ export function OverviewPage(props: Props) {
                     </div>
                   </div>}
                 </div>
-                <div><label className="label">Date range</label><DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} /></div>
+                <div>
+                  {app && <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-1.5 text-xs">
+                    <div className="flex items-center gap-2"><span className="text-muted">Latest Version</span><span className="font-medium text-secondary">{playMetadata.latestVersion || "—"}</span></div>
+                    <div className="flex items-center gap-2"><span className="text-muted">Last Update</span><span className="font-medium text-secondary">{formattedLastUpdate}</span></div>
+                  </div>}
+                  <label className="label">Date range</label>
+                  <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
+                </div>
               </div>
-              
             </div>
-          </Card>
+          </div>
         </div>
         {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
         {loading && <div className="filter-loading-track" role="status" aria-label="Updating analytics"><span /></div>}

@@ -7,6 +7,7 @@ import { useWorkspace } from "../state/WorkspaceContext";
 type Props = PropsWithChildren<{
   profile: Profile | null;
   googleConnected?: boolean;
+  playStoreUrl?: string;
   onLogout: () => void;
 }>;
 
@@ -26,7 +27,7 @@ function initials(profile: Profile) {
   return (profile.name || profile.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("");
 }
 
-export function AppShell({ profile, googleConnected = false, children }: Props) {
+export function AppShell({ profile, googleConnected = false, playStoreUrl, children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => { try { return localStorage.getItem("sidebar-collapsed") === "1"; } catch { return false; } });
   const [sidebarHoverExpanded, setSidebarHoverExpanded] = useState(false);
@@ -89,8 +90,14 @@ export function AppShell({ profile, googleConnected = false, children }: Props) 
             <button onClick={() => setTheme(nextTheme)} className="button-secondary !p-2" title={`Theme: ${themeLabel}. Click to switch.`} aria-label={`Theme: ${themeLabel}`}>
               {theme === "dark" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
-            <span className="ml-1 grid h-8 w-8 place-items-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{initials(profile)}</span>
-            <ChevronDown size={14} className="hidden text-muted sm:block" />
+            {playStoreUrl ? <a href={playStoreUrl} target="_blank" rel="noreferrer" aria-label="Open app in Google Play" title="Open in Google Play" className="ml-1 grid h-9 w-9 place-items-center rounded-lg transition hover:bg-surface-soft">
+              <svg viewBox="0 0 48 48" className="h-7 w-7" aria-hidden="true">
+                <path fill="#00D6A0" d="M7.2 4.9c-.8.8-1.2 2-1.2 3.6v31c0 1.6.4 2.8 1.2 3.6L25 24 7.2 4.9Z"/>
+                <path fill="#4285F4" d="m25 24 6.2-6.6L11.7 6.2C9.8 5 8.1 4.5 7.2 4.9L25 24Z"/>
+                <path fill="#EA4335" d="m25 24 6.2 6.6 8.1-4.7c2.4-1.4 2.4-3.7 0-5.1l-8.1-4.7L25 24Z"/>
+                <path fill="#FBBC04" d="M7.2 43.1c.9.4 2.6-.1 4.5-1.3l19.5-11.2L25 24 7.2 43.1Z"/>
+              </svg>
+            </a> : <span className="ml-1 grid h-8 w-8 place-items-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{initials(profile)}</span>}
           </div>
         </header>
         <main key={location.pathname} className="app-main anim-rise mx-auto max-w-[1680px] px-4 py-6 sm:px-8 sm:py-9">{children}</main>
