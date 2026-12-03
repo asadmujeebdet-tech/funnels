@@ -6,6 +6,8 @@ export type Application = {
   appUrl: string | null;
   appIconData: string | null;
   appIconUrl: string | null;
+  latestVersion?: string | null;
+  lastUpdated?: string | null;
   ga4PropertyId: string | null;
   createdAt?: string;
   updatedAt?: string;
