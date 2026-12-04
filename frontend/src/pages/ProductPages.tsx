@@ -200,6 +200,7 @@ export function OverviewPage(props: Props) {
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const [versionSearch, setVersionSearch] = useState("");
   const [country, setCountry] = useState("");
+  const [eventSearch, setEventSearch] = useState("");
   const [startDate, setStartDate] = useState(daysAgo(7));
   const [endDate, setEndDate] = useState(daysAgo(1));
   const [data, setData] = useState<OverviewData | null>(null);
@@ -337,9 +338,12 @@ export function OverviewPage(props: Props) {
         <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
           {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} updating={loading} />)}
         </div>
-        <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold text-primary">User Journey</h2></div><span className="text-xs text-muted">{data?.funnels.length ?? 0} funnels</span></div>
+        <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-muted">{eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}</p></div>
+          <div className="relative w-full sm:w-72"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" value={eventSearch} onChange={(event) => setEventSearch(event.target.value)} placeholder="Search events..." aria-label="Search events in User Journey" className="field h-[38px] !py-2 !pl-9 !text-xs" /></div>
+        </div>
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region space-y-4 ${loading ? "is-updating" : ""}`}>
-          {data.funnels.map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />)}
+          {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />)}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
       </>}
@@ -348,8 +352,8 @@ export function OverviewPage(props: Props) {
 }
 
 type FunnelSummary = OverviewData["funnels"][number];
-const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0 }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void }) {
-  const rows = funnel.events.map((event) => ({ ...event }));
+const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0, searchTerm = "" }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void; searchTerm?: string }) {
+  const rows = funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(searchTerm.trim().toLocaleLowerCase())).map((event) => ({ ...event }));
   const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
   const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
   const displayRows = sortedRows.map((event, index) => {
