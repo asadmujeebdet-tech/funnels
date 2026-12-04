@@ -35,7 +35,7 @@ function Month({ year, month, from, to, selectedDate, max, onPick, onShift }: {
           const selected = value === selectedDate;
           const inRange = Boolean(low && high && value > low && value < high);
           return <button key={value} type="button" disabled={disabled} onClick={() => onPick(value)}
-            className={`mx-auto flex h-[27px] w-[27px] items-center justify-center rounded-full text-[11px] tabular-nums transition-colors ${selected ? "bg-blue-600 font-semibold text-white shadow-sm" : inRange ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"} ${disabled ? "cursor-not-allowed opacity-25" : ""}`}>
+            className={`mx-auto flex h-[27px] w-[27px] items-center justify-center rounded-full text-[11px] tabular-nums transition-colors ${selected ? "bg-blue-600 font-semibold text-white shadow-sm" : inRange ? "bg-blue-50 text-blue-800" : "bg-transparent text-slate-700 hover:bg-slate-100"} ${disabled ? "cursor-not-allowed opacity-25" : ""}`}>
             {Number(value.slice(8))}
           </button>;
         })}
@@ -98,6 +98,20 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
       </button>
       {open && (
         <div role="dialog" aria-label="Choose date range" className="anim-pop absolute right-0 top-full z-50 mt-2 flex w-[min(492px,calc(100vw-2rem))] flex-col overflow-visible rounded-xl border border-slate-200 bg-white text-slate-800 shadow-xl">
+          <div className="flex flex-wrap gap-1.5 border-b border-slate-200 px-3 py-2.5">
+            {([
+              ["Today", max],
+              ["Yesterday", iso(new Date(parse(max).getFullYear(), parse(max).getMonth(), parse(max).getDate() - 1))],
+              ["Last 7 Days", iso(new Date(parse(max).getFullYear(), parse(max).getMonth(), parse(max).getDate() - 6))],
+              ["Last 14 Days", iso(new Date(parse(max).getFullYear(), parse(max).getMonth(), parse(max).getDate() - 13))],
+              ["This Month", iso(new Date(parse(max).getFullYear(), parse(max).getMonth(), 1))],
+            ] as const).map(([label, presetStart]) => {
+              const presetEnd = label === "Yesterday" ? presetStart : max;
+              const active = from === presetStart && to === presetEnd;
+              return <button key={label} type="button" onClick={() => { setFrom(presetStart); setTo(presetEnd); setFromView({ y: parse(presetStart).getFullYear(), m: parse(presetStart).getMonth() }); setToView({ y: parse(presetEnd).getFullYear(), m: parse(presetEnd).getMonth() }); }}
+                className={`rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors ${active ? "bg-blue-50 text-blue-700" : "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>{label}</button>;
+            })}
+          </div>
           <div className="grid grid-cols-2 gap-3 px-4 pb-4 pt-3">
             <section>
               <p className="mb-3 text-center text-xs font-semibold text-slate-700">From</p>
