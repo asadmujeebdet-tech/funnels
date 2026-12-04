@@ -19,13 +19,13 @@ function Month({ year, month, from, to, selectedDate, max, onPick, onShift }: {
   return (
     <div className="w-[204px] shrink-0">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[13px] font-semibold tracking-wide text-white">{MONTHS[month]} {year}</span>
+        <span className="text-[13px] font-semibold tracking-wide text-slate-800">{MONTHS[month]} {year}</span>
         <div className="flex items-center gap-1">
-          <button type="button" aria-label="Previous month" onClick={() => onShift(-1)} className="rounded-md p-1 text-white/70 hover:bg-white/10 hover:text-white"><ChevronLeft size={16} /></button>
-          <button type="button" aria-label="Next month" onClick={() => onShift(1)} disabled={iso(new Date(year, month + 1, 1)) > max} className="rounded-md p-1 text-white/70 hover:bg-white/10 hover:text-white disabled:opacity-25"><ChevronRight size={16} /></button>
+          <button type="button" aria-label="Previous month" onClick={() => onShift(-1)} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><ChevronLeft size={16} /></button>
+          <button type="button" aria-label="Next month" onClick={() => onShift(1)} disabled={iso(new Date(year, month + 1, 1)) > max} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-25"><ChevronRight size={16} /></button>
         </div>
       </div>
-      <div className="mb-1 grid grid-cols-7 border-b border-white/10 pb-2 text-center text-[10px] font-medium text-white/55">{WEEK.map((w, i) => <span key={i}>{w}</span>)}</div>
+      <div className="mb-1 grid grid-cols-7 border-b border-slate-200 pb-2 text-center text-[10px] font-medium text-slate-500">{WEEK.map((w, i) => <span key={i}>{w}</span>)}</div>
       <div className="grid grid-cols-7 gap-y-1">
         {cells.map((value, i) => {
           if (!value) return <span key={`blank-${i}`} className="h-[27px]" />;
@@ -35,7 +35,7 @@ function Month({ year, month, from, to, selectedDate, max, onPick, onShift }: {
           const selected = value === selectedDate;
           const inRange = Boolean(low && high && value > low && value < high);
           return <button key={value} type="button" disabled={disabled} onClick={() => onPick(value)}
-            className={`mx-auto flex h-[27px] w-[27px] items-center justify-center rounded-full text-[11px] tabular-nums transition-colors ${selected ? "bg-indigo-500 font-semibold text-white shadow" : inRange ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/10"} ${disabled ? "cursor-not-allowed opacity-25" : ""}`}>
+            className={`mx-auto flex h-[27px] w-[27px] items-center justify-center rounded-full text-[11px] tabular-nums transition-colors ${selected ? "bg-blue-600 font-semibold text-white shadow-sm" : inRange ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"} ${disabled ? "cursor-not-allowed opacity-25" : ""}`}>
             {Number(value.slice(8))}
           </button>;
         })}
@@ -97,21 +97,21 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
         <span className="truncate text-sm text-primary">{fmt(start)} – {fmt(end)}</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Choose date range" className="anim-pop absolute right-0 top-full z-50 mt-2 flex w-[min(492px,calc(100vw-2rem))] flex-col overflow-visible rounded-2xl border border-white/10 bg-[#202020] text-white shadow-2xl">
+        <div role="dialog" aria-label="Choose date range" className="anim-pop absolute right-0 top-full z-50 mt-2 flex w-[min(492px,calc(100vw-2rem))] flex-col overflow-visible rounded-xl border border-slate-200 bg-white text-slate-800 shadow-xl">
           <div className="grid grid-cols-2 gap-3 px-4 pb-4 pt-3">
             <section>
-              <p className="mb-3 text-center text-xs font-semibold text-white/90">From</p>
+              <p className="mb-3 text-center text-xs font-semibold text-slate-700">From</p>
               <Month year={fromView.y} month={fromView.m} from={from} to={to} selectedDate={from} max={max} onPick={chooseFrom} onShift={(amount) => shift("from", amount)} />
             </section>
             <section>
-              <p className="mb-3 text-center text-xs font-semibold text-white/90">To</p>
+              <p className="mb-3 text-center text-xs font-semibold text-slate-700">To</p>
               <Month year={toView.y} month={toView.m} from={from} to={to} selectedDate={to} max={max} onPick={chooseTo} onShift={(amount) => shift("to", amount)} />
             </section>
           </div>
-          <div className="flex items-center justify-end gap-3 border-t border-white/10 px-4 py-3">
-            <button type="button" className="rounded-lg px-3 py-2 text-xs font-medium text-white/55 hover:bg-white/10 hover:text-white" onClick={() => setOpen(false)}>Cancel</button>
+          <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-4 py-3">
+            <button type="button" className="rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900" onClick={() => setOpen(false)}>Cancel</button>
             <button type="button" disabled={!canApply} onClick={() => { onChange(from, to); setOpen(false); }}
-              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-indigo-500 bg-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/10 disabled:text-white/35 disabled:shadow-none">Apply</button>
+              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-blue-700 bg-blue-700 px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none">Apply</button>
           </div>
         </div>
       )}

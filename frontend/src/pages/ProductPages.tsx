@@ -263,6 +263,7 @@ export function OverviewPage(props: Props) {
     }
     setLoading(true);
     try {
+      if (notifyErrors) await services.refreshAnalytics(appId);
       const response = await services.overview(appId, startDate, endDate, version, country);
       if (requestId !== requestSequence.current) return;
       setData(response);
@@ -302,7 +303,7 @@ export function OverviewPage(props: Props) {
             {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 px-1 py-1 text-[11px] font-medium text-secondary" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
             <div className="flex flex-col gap-2">
               {app && <div className="flex min-h-5 flex-wrap items-center justify-end gap-x-5 gap-y-1 text-xs"><div className="inline-flex items-center gap-2"><span className="font-semibold text-secondary">Latest Version :</span><span className="font-normal text-primary">{playMetadata.latestVersion || "—"}</span></div><div className="inline-flex items-center gap-2"><span className="font-semibold text-secondary">Last Update :</span><span className="font-normal text-primary">{formattedLastUpdate}</span></div></div>}
-              <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_260px] lg:gap-4">
+              <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:grid-cols-3 lg:gap-4">
                 <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
                 <div className="relative" ref={versionRef}>
                   <label className="label">App Version</label>
@@ -321,7 +322,7 @@ export function OverviewPage(props: Props) {
                     </div>
                   </div>}
                 </div>
-                <div className="w-full lg:w-[260px]">
+                <div className="w-full min-w-0">
                   <label className="label">Date range</label>
                   <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
                 </div>

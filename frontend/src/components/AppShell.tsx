@@ -65,7 +65,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
         </div>
       </aside>
 
-      <div className="md:pl-[72px]">
+      <div className={`transition-[padding] duration-200 ease-out ${sidebarExpanded ? "md:pl-[250px]" : "md:pl-[72px]"}`}>
         <header className="sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>

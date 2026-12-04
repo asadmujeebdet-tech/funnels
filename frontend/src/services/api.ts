@@ -49,6 +49,7 @@ export const services = {
     (await api.get<Journey>(`/apps/${appId}/features/${featureId}/journey`, {
       params: { startDate, endDate, ...(appVersion ? { appVersion } : {}) },
     })).data,
+  refreshAnalytics: async (appId: string) => (await api.post(`/apps/${appId}/ga4/refresh`)).data,
   overview: async (appId: string, startDate: string, endDate: string, appVersion: string, country: string) =>
     (await api.get<OverviewData>(`/apps/${appId}/ga4/overview`, {
       params: { startDate, endDate, ...(appVersion ? { appVersion } : {}), ...(country ? { country } : {}) },

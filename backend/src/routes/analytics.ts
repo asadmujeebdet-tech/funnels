@@ -17,6 +17,7 @@ import {
 } from "../integrations/google-analytics/reports";
 import { getOwnedApp, listApps } from "../services/apps";
 import { runHistoricalSync } from "../services/sync";
+import { memoryCache } from "../cache/memory-cache";
 
 export const analyticsRouter = Router();
 analyticsRouter.use(requireAuth, enforceGaQuota);
@@ -57,6 +58,27 @@ analyticsRouter.get("/ga4/campaigns", async (req, res, next) => {
       endDate: range.endDate,
       ...aggregated,
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+analyticsRouter.post("/apps/:appId/ga4/refresh", async (req, res, next) => {
+  try {
+    const app = await getOwnedApp(req.params.appId, req.profileId!);
+    if (!app.ga4PropertyId) {
+      res.status(400).json({ error: "Validate a GA4 property ID first" });
+      return;
+    }
+    const propertyId = app.ga4PropertyId;
+    for (const prefix of [
+      `events:${propertyId}:`,
+      `populations-v3:${propertyId}:`,
+      `funnel-v2:${propertyId}:`,
+      `overview-metrics:v2:${propertyId}:`,
+      `campaigns:${propertyId}:`,
+    ]) memoryCache.deletePrefix(prefix);
+    res.json({ refreshed: true });
   } catch (error) {
     next(error);
   }
@@ -143,6 +165,7 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
         range.startDate,
         range.endDate,
         range.appVersion,
+        range.country,
       ))),
     ]);
     res.json({

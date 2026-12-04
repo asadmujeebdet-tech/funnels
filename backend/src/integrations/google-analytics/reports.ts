@@ -75,7 +75,7 @@ export async function getEventPopulations(
   appVersion?: string,
   country?: string,
 ): Promise<Map<string, EventPopulation>> {
-  const cacheKey = `populations-v2:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
+  const cacheKey = `populations-v3:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
   const cached = memoryCache.get<Array<[string, EventPopulation]>>(cacheKey);
   if (cached) {
     return new Map(cached);
@@ -85,7 +85,7 @@ export async function getEventPopulations(
     property: `properties/${propertyId}`,
     dateRanges: [{ startDate, endDate }],
     dimensions: [{ name: "eventName" }],
-    metrics: [{ name: "totalUsers" }, { name: "eventCount" }],
+    metrics: [{ name: "activeUsers" }, { name: "eventCount" }],
     dimensionFilter: reportFilters(appVersion, country),
     limit: 10000,
   });
@@ -120,11 +120,12 @@ export async function getFunnelUsers(
   startDate: string,
   endDate: string,
   appVersion?: string,
+  country?: string,
 ): Promise<number[] | null> {
   if (eventNames.length === 0 || eventNames.length > MAX_FUNNEL_STEPS) {
     return null;
   }
-  const cacheKey = `funnel:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}`;
+  const cacheKey = `funnel-v2:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
   const cached = memoryCache.get<number[]>(cacheKey);
   if (cached) {
     return cached;
@@ -140,7 +141,7 @@ export async function getFunnelUsers(
           filterExpression: { funnelEventFilter: { eventName } },
         })),
       },
-      dimensionFilter: versionFilter(appVersion),
+      dimensionFilter: reportFilters(appVersion, country),
     });
     const table = report.funnelTable;
     const usersIndex = Math.max(0, (table?.metricHeaders ?? []).findIndex((header) => header.name === "activeUsers"));
