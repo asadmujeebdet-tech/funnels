@@ -4,6 +4,7 @@ import express from "express";
 import helmet from "helmet";
 import { resolve } from "node:path";
 import { config } from "./config/env";
+import { ensureSharedWorkspace } from "./services/workspace";
 import { errorHandler } from "./middleware/errors";
 import { analyticsRouter } from "./routes/analytics";
 import { appsRouter } from "./routes/apps";
@@ -17,6 +18,12 @@ app.use(cors({ origin: config.FRONTEND_URL, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "4kb" }));
 app.use(cookieParser());
+
+// Serverless instances do not run server.ts, so initialize the shared workspace
+// once per warm instance before serving health checks or API requests.
+app.use((_req, _res, next) => {
+  void ensureSharedWorkspace().then(() => next()).catch(next);
+});
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "funnels" });
