@@ -21,7 +21,7 @@ const cookieOptions = {
 
 function oauthClient(): OAuth2Client {
   if (!config.GOOGLE_CLIENT_ID || !config.GOOGLE_CLIENT_SECRET) {
-    throw Object.assign(new Error("Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the Render environment first."), { status: 503 });
+    throw Object.assign(new Error("Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the backend environment first."), { status: 503 });
   }
   return new OAuth2Client(config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET, config.GOOGLE_REDIRECT_URI);
 }
@@ -38,7 +38,7 @@ authRouter.get("/google", (_req, res) => {
     res.status(503).send(page("Google setup is locked", "Add GOOGLE_OAUTH_SETUP_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEY to Render before connecting Google Analytics."));
     return;
   }
-  res.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Google Analytics</title><body style="font:16px system-ui;background:#f5f7fb;color:#182230;padding:40px"><main style="max-width:440px;margin:8vh auto;background:white;border:1px solid #e5e7eb;border-radius:16px;padding:32px"><h1>Connect Google Analytics</h1><p>Enter the private setup secret configured in Render. This is only required by the workspace administrator.</p><form method="post" action="/api/v1/auth/google"><label for="setupSecret">Setup secret</label><input id="setupSecret" name="setupSecret" type="password" required autocomplete="current-password" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 18px;border:1px solid #d0d5dd;border-radius:8px"><button style="padding:12px 18px;background:#4f46e5;color:white;border:0;border-radius:8px;cursor:pointer">Continue with Google</button></form></main></body></html>`);
+  res.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Google Analytics</title><body style="font:16px system-ui;background:#f5f7fb;color:#182230;padding:40px"><main style="max-width:440px;margin:8vh auto;background:white;border:1px solid #e5e7eb;border-radius:16px;padding:32px"><h1>Connect Google Analytics</h1><p>Enter the private setup secret configured in your backend environment. This is only required by the workspace administrator.</p><form method="post" action="/api/v1/auth/google"><label for="setupSecret">Setup secret</label><input id="setupSecret" name="setupSecret" type="password" required autocomplete="current-password" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 18px;border:1px solid #d0d5dd;border-radius:8px"><button style="padding:12px 18px;background:#4f46e5;color:white;border:0;border-radius:8px;cursor:pointer">Continue with Google</button></form></main></body></html>`);
 });
 
 authRouter.post("/google", async (req, res, next) => {
@@ -124,7 +124,7 @@ authRouter.get("/google/callback", async (req, res) => {
     res.send(page("Google Analytics connected", "The shared Google account is connected. Funnels will now request live GA4 reports using read-only Analytics access.", true));
   } catch (error) {
     console.error("Google Analytics OAuth callback failed", error);
-    res.status(500).send(page("Google connection failed", "The authorization could not be saved. Check the Render runtime logs and verify the database connection."));
+    res.status(500).send(page("Google connection failed", "The authorization could not be saved. Check the backend runtime logs and verify the database connection."));
   }
 });
 
