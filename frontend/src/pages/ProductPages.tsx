@@ -497,6 +497,15 @@ export function FunnelsPage(props: Props) {
     if (duplicateEvents.length > 0) { setError("Duplicate events found (event names are case-insensitive): " + duplicateEvents.join(", ") + ". Remove duplicates before saving."); return; }
     const parsed = funnelSchema.safeParse({ appId, name, events: uniqueEvents });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Complete all required fields."); return; }
+    const duplicateName = features.find((row) =>
+      row.app.id === appId &&
+      row.feature.id !== editing &&
+      row.feature.name.trim().toLocaleLowerCase() === parsed.data.name.trim().toLocaleLowerCase()
+    );
+    if (duplicateName) {
+      setError(`A funnel named "${duplicateName.feature.name}" already exists for this application. Edit the saved funnel or choose a different name.`);
+      return;
+    }
     if (!validated && props.googleConnected && app?.ga4PropertyId) { setError("Validate events before saving this funnel."); return; }
     setBusy(true); setError("");
     try {
