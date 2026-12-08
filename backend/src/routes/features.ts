@@ -25,6 +25,14 @@ featuresRouter.post("/apps/:appId/features", async (req, res, next) => {
   try {
     await getOwnedApp(req.params.appId, req.profileId!);
     const data = createFeatureSchema.parse(req.body);
+    const existingFeature = await prisma.feature.findFirst({
+      where: { appsId: req.params.appId, name: data.name },
+      select: { id: true },
+    });
+    if (existingFeature) {
+      res.status(409).json({ error: `A funnel named "${data.name}" already exists for this application. Open the saved funnel to edit it, or choose a different name.` });
+      return;
+    }
     const lastFeature = await prisma.feature.findFirst({
       where: { appsId: req.params.appId },
       orderBy: { sortOrder: "desc" },
@@ -41,6 +49,12 @@ featuresRouter.post("/apps/:appId/features", async (req, res, next) => {
     });
     res.status(201).json(feature);
   } catch (error) {
+    // The pre-check provides a friendly message; this also handles concurrent
+    // requests where two identical names are submitted at nearly the same time.
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      res.status(409).json({ error: "A funnel with this name already exists for this application. Choose a different name or edit the saved funnel." });
+      return;
+    }
     next(error);
   }
 });
