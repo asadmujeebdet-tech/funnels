@@ -52,8 +52,14 @@ featuresRouter.post("/apps/:appId/features", async (req, res, next) => {
     // The pre-check provides a friendly message; this also handles concurrent
     // requests where two identical names are submitted at nearly the same time.
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
-      res.status(409).json({ error: "A funnel with this name already exists for this application. Choose a different name or edit the saved funnel." });
-      return;
+      const target = "meta" in error && error.meta && typeof error.meta === "object" && "target" in error.meta
+        ? error.meta.target
+        : undefined;
+      const targetText = Array.isArray(target) ? target.join("_") : String(target ?? "");
+      if (targetText.includes("apps_id") && targetText.includes("name")) {
+        res.status(409).json({ error: "A funnel with this name already exists for this application. Choose a different name or edit the saved funnel." });
+        return;
+      }
     }
     next(error);
   }
