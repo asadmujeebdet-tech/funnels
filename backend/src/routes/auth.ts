@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import { OAuth2Client } from "google-auth-library";
 import { prisma } from "../config/prisma";
@@ -9,15 +9,32 @@ import { requireAuth, SHARED_PROFILE_ID } from "../middleware/auth";
 export const authRouter = Router();
 
 const scopes = ["openid", "email", "profile", "https://www.googleapis.com/auth/analytics.readonly"];
-const stateCookie = "funnels_google_oauth_state";
-const cookiePath = "/api/v1/auth/google";
-const cookieOptions = {
-  httpOnly: true,
-  secure: config.NODE_ENV === "production",
-  sameSite: "lax" as const,
-  path: cookiePath,
-  maxAge: 10 * 60 * 1000,
-};
+
+const oauthStateLifetimeMs = 10 * 60 * 1000;
+
+function createOAuthState(): string {
+  const payload = Buffer.from(JSON.stringify({ nonce: randomBytes(32).toString("hex"), issuedAt: Date.now() })).toString("base64url");
+  const key = Buffer.from(config.TOKEN_ENCRYPTION_KEY ?? "", "hex");
+  const signature = createHmac("sha256", key).update(payload).digest("base64url");
+  return payload + "." + signature;
+}
+
+function isValidOAuthState(state: string): boolean {
+  try {
+    const [payload, suppliedSignature, extra] = state.split(".");
+    if (!payload || !suppliedSignature || extra) return false;
+    const key = Buffer.from(config.TOKEN_ENCRYPTION_KEY ?? "", "hex");
+    if (key.length !== 32) return false;
+    const expectedSignature = createHmac("sha256", key).update(payload).digest();
+    const actualSignature = Buffer.from(suppliedSignature, "base64url");
+    if (actualSignature.length !== expectedSignature.length || !timingSafeEqual(actualSignature, expectedSignature)) return false;
+    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { nonce?: string; issuedAt?: number };
+    const age = Date.now() - Number(decoded.issuedAt);
+    return typeof decoded.nonce === "string" && decoded.nonce.length >= 32 && Number.isFinite(age) && age >= 0 && age <= oauthStateLifetimeMs;
+  } catch {
+    return false;
+  }
+}
 
 function oauthClient(): OAuth2Client {
   if (!config.GOOGLE_CLIENT_ID || !config.GOOGLE_CLIENT_SECRET) {
@@ -54,8 +71,8 @@ authRouter.post("/google", async (req, res, next) => {
 
     // Validate encryption configuration before sending the administrator to Google.
     encryptGoogleToken("configuration-check");
-    const state = randomBytes(32).toString("hex");
-    res.cookie(stateCookie, state, cookieOptions);
+    // Signed, short-lived state avoids relying on cookies across Vercel serverless redirects.
+    const state = createOAuthState();
     const url = oauthClient().generateAuthUrl({
       access_type: "offline",
       prompt: "consent",
@@ -70,10 +87,8 @@ authRouter.post("/google", async (req, res, next) => {
 });
 
 authRouter.get("/google/callback", async (req, res) => {
-  const expectedState = String(req.cookies?.[stateCookie] ?? "");
   const receivedState = String(req.query.state ?? "");
-  res.clearCookie(stateCookie, { httpOnly: true, secure: config.NODE_ENV === "production", sameSite: "lax", path: cookiePath });
-  if (!expectedState || !receivedState || expectedState !== receivedState) {
+  if (!receivedState || !isValidOAuthState(receivedState)) {
     res.status(400).send(page("Google connection failed", "The OAuth state check failed. Please restart the connection from the dashboard."));
     return;
   }
