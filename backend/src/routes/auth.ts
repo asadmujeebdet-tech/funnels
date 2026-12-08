@@ -35,7 +35,7 @@ function page(title: string, message: string, success = false): string {
 // replacing the shared Google account connection.
 authRouter.get("/google", (_req, res) => {
   if (!config.GOOGLE_OAUTH_SETUP_SECRET) {
-    res.status(503).send(page("Google setup is locked", "Add GOOGLE_OAUTH_SETUP_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEY to Render before connecting Google Analytics."));
+    res.status(503).send(page("Google setup is locked", "Add GOOGLE_OAUTH_SETUP_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEY in the backend environment before connecting Google Analytics."));
     return;
   }
   res.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Google Analytics</title><body style="font:16px system-ui;background:#f5f7fb;color:#182230;padding:40px"><main style="max-width:440px;margin:8vh auto;background:white;border:1px solid #e5e7eb;border-radius:16px;padding:32px"><h1>Connect Google Analytics</h1><p>Enter the private setup secret configured in your backend environment. This is only required by the workspace administrator.</p><form method="post" action="/api/v1/auth/google"><label for="setupSecret">Setup secret</label><input id="setupSecret" name="setupSecret" type="password" required autocomplete="current-password" style="display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 18px;border:1px solid #d0d5dd;border-radius:8px"><button style="padding:12px 18px;background:#4f46e5;color:white;border:0;border-radius:8px;cursor:pointer">Continue with Google</button></form></main></body></html>`);
