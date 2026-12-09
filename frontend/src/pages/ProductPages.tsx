@@ -351,7 +351,7 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
   const rows = funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(searchTerm.trim().toLocaleLowerCase())).map((event) => ({ ...event }));
   const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" }>({ key: "activeUsers", dir: "desc" });
   const sortedRows = [...rows].sort((a, b) => sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key]);
-  const previewRows = sortedRows.slice(0, 3);
+  const previewRows = [...rows].sort((a, b) => b.activeUsers - a.activeUsers).slice(0, 3);
   const displayRows = sortedRows.map((event, index) => {
     const previous = sortedRows[index - 1];
     const drop = !previous || previous.activeUsers === 0
