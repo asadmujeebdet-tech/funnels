@@ -207,12 +207,7 @@ export function OverviewPage(props: Props) {
   const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(sessionStorage.getItem("journey-expanded-funnels") ?? "{}") as Record<string, boolean>; } catch { return {}; }
-  });
-  useEffect(() => {
-    try { sessionStorage.setItem("journey-expanded-funnels", JSON.stringify(expanded)); } catch { /* storage unavailable */ }
-  }, [expanded]);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const versionRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!versionPickerOpen) return;
@@ -343,7 +338,7 @@ export function OverviewPage(props: Props) {
           <div className="relative w-full sm:w-72"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" value={eventSearch} onChange={(event) => setEventSearch(event.target.value)} placeholder="Search events..." aria-label="Search events in User Journey" className="field h-[38px] !py-2 !pl-9 !text-xs" /></div>
         </div>
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region space-y-4 ${loading ? "is-updating" : ""}`}>
-          {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).length ? data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? true} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? true) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
+          {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).length ? data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
       </>}
@@ -354,8 +349,9 @@ export function OverviewPage(props: Props) {
 type FunnelSummary = OverviewData["funnels"][number];
 const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0, searchTerm = "" }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void; searchTerm?: string }) {
   const rows = funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(searchTerm.trim().toLocaleLowerCase())).map((event) => ({ ...event }));
-  const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" } | null>(null);
-  const sortedRows = sort ? [...rows].sort((a, b) => (sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])) : rows;
+  const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" }>({ key: "activeUsers", dir: "desc" });
+  const sortedRows = [...rows].sort((a, b) => sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key]);
+  const previewRows = sortedRows.slice(0, 3);
   const displayRows = sortedRows.map((event, index) => {
     const previous = sortedRows[index - 1];
     const drop = !previous || previous.activeUsers === 0
@@ -369,21 +365,22 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
   const maxGain = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
   const sortHeader = (key: "activeUsers" | "eventCount", label: string) => (
-    <th className="w-1/4 px-4 py-3.5 text-center font-bold" aria-sort={sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+    <th className="w-1/4 px-4 py-3.5 text-center font-bold" aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => toggleSort(key)} className="inline-flex items-center gap-1.5 uppercase hover:text-primary" title={`Sort by ${label}`}>
         {label}
-        {sort?.key === key ? (sort.dir === "asc" ? <ArrowUp size={13} className="text-indigo-600" /> : <ArrowDown size={13} className="text-indigo-600" />) : <ArrowDown size={13} className="opacity-30" />}
+        {sort.key === key ? (sort.dir === "asc" ? <ArrowUp size={13} className="text-indigo-600" /> : <ArrowDown size={13} className="text-indigo-600" />) : <ArrowDown size={13} className="opacity-30" />}
       </button>
     </th>
   );
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-5">
-        <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronDown size={17} /> : <ChevronUp size={17} />}</button>
+        <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</button>
         {app ? <IconTile app={app} size="sm" /> : <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={17} /></span>}
         <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3></div>
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
+      {!expanded && <div className="border-t border-line px-4 py-3 sm:px-5"><div className="overflow-x-auto"><table className="w-full min-w-[420px] table-fixed text-left text-xs"><thead className="text-[10px] font-semibold uppercase tracking-wide text-muted"><tr><th className="w-1/2 pb-2 text-left">Top events by users</th><th className="w-1/4 pb-2 text-right">Total Users</th><th className="w-1/4 pb-2 text-right">Event Count</th></tr></thead><tbody className="divide-y divide-line">{previewRows.map((event) => <tr key={`preview-${funnel.id}-${event.eventName}`}><td className="py-2 pr-3"><EventName name={event.eventName} /></td><td className="py-2 text-right text-sm font-semibold tabular-nums text-primary">{event.activeUsers.toLocaleString()}</td><td className="py-2 text-right text-sm tabular-nums text-secondary">{event.eventCount.toLocaleString()}</td></tr>)}</tbody></table></div>{!previewRows.length && <p className="py-2 text-xs text-muted">No matching events.</p>}</div>}
       <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
