@@ -374,19 +374,19 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
   );
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-line px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
         <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</button>
         {app ? <IconTile app={app} size="sm" /> : <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={17} /></span>}
         <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3></div>
+        {!expanded && <div className="flex min-w-0 flex-[2] flex-wrap items-center justify-end gap-x-5 gap-y-1 border-l border-line pl-4">
+          {previewRows[0] ? <>
+            <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Top Event</p><div className="truncate text-sm font-semibold text-primary"><EventName name={previewRows[0].eventName} /></div></div>
+            <div className="shrink-0 text-right"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Total Users</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].activeUsers.toLocaleString()}</p></div>
+            <div className="shrink-0 text-right"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Event Count</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].eventCount.toLocaleString()}</p></div>
+          </> : <p className="text-xs text-muted">No matching events.</p>}
+        </div>}
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      {!expanded && <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-4 py-3 sm:px-5">
-        {previewRows[0] ? <>
-          <div className="min-w-0 flex-1"><p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">Top event</p><div className="truncate text-sm font-semibold text-primary"><EventName name={previewRows[0].eventName} /></div></div>
-          <div className="shrink-0 text-right"><p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">Active Users</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].activeUsers.toLocaleString()}</p></div>
-          <div className="shrink-0 text-right"><p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">Event Count</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].eventCount.toLocaleString()}</p></div>
-        </> : <p className="py-1 text-xs text-muted">No matching events.</p>}
-      </div>}
       <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
