@@ -61,6 +61,7 @@ export type OverviewMetrics = {
 };
 export type OverviewData = {
   metrics: OverviewMetrics;
+  previousMetrics?: OverviewMetrics | null;
   appVersions: string[];
   countries: string[];
   timeZone?: string | null;

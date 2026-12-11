@@ -14,6 +14,11 @@ import {
   ExternalLink,
     ImagePlus,
   Info,
+  LayoutGrid,
+  Rows3,
+  TrendingDown,
+  TrendingUp,
+  Minus,
   Layers,
   GripVertical,
   Pencil,
@@ -164,7 +169,9 @@ function useCountUp(target: number | null, duration = 750) {
   return display;
 }
 
-function MetricCard({ label, raw, format, icon: Icon, tone, index = 0, updating = false }: {
+function MetricCard({ label, raw, previous = null, lowerIsBetter = false, format, icon: Icon, tone, index = 0, updating = false }: {
+  previous?: number | null;
+  lowerIsBetter?: boolean;
   label: string;
   raw: number | null;
   format: (value: number) => string;
@@ -175,7 +182,10 @@ function MetricCard({ label, raw, format, icon: Icon, tone, index = 0, updating 
 }) {
   const tones = { blue: "bg-blue-50 text-blue-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", cyan: "bg-cyan-50 text-cyan-600" };
   const shown = useCountUp(raw);
-  return <section style={{ "--d": `${index * 70}ms` } as React.CSSProperties} className={`metric-card is-static anim-rise rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5 ${updating ? "is-updating" : ""}`}><div className="flex items-start gap-2.5"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span><p className="min-h-9 text-[13px] font-semibold leading-[18px] text-secondary">{label}</p></div><p className="mt-4 truncate text-3xl font-semibold tabular-nums tracking-tight text-primary">{shown === null ? "—" : format(shown)}</p></section>;
+  const change = raw !== null && previous !== null && Number.isFinite(raw) && Number.isFinite(previous) ? (previous === 0 ? (raw === 0 ? 0 : null) : ((raw - previous) / Math.abs(previous)) * 100) : null;
+  const good = change === null || change === 0 ? null : (change > 0) !== lowerIsBetter;
+  const deltaTone = good === null ? "text-muted" : good ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300";
+  return <section style={{ "--d": `${index * 70}ms` } as React.CSSProperties} className={`metric-card is-static anim-rise rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5 ${updating ? "is-updating" : ""}`}><div className="flex items-start gap-2.5"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span><p className="min-h-9 text-[13px] font-semibold leading-[18px] text-secondary">{label}</p></div><p className="mt-4 truncate text-3xl font-semibold tabular-nums tracking-tight text-primary">{shown === null ? "—" : format(shown)}</p><p className={`mt-1.5 flex items-center gap-1 text-xs font-medium ${deltaTone}`} title={previous === null ? "No comparison data for the previous period" : `Previous period: ${format(previous)}`}>{change === null ? <span>— vs previous period</span> : <>{change > 0 ? <TrendingUp size={13} /> : change < 0 ? <TrendingDown size={13} /> : <Minus size={13} />}<span className="tabular-nums">{change > 0 ? "+" : ""}{change.toFixed(1)}%</span><span className="font-normal text-muted">vs previous period</span></>}</p></section>;
 }
 
 const EMPTY_METRICS: OverviewMetrics = {
@@ -201,13 +211,15 @@ export function OverviewPage(props: Props) {
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const [versionSearch, setVersionSearch] = useState("");
   const [country, setCountry] = useState("");
-  const [eventSearch, setEventSearch] = useState("");
+  const eventSearch = "";
   const [startDate, setStartDate] = useState(daysAgo(7));
   const [endDate, setEndDate] = useState(daysAgo(1));
   const [data, setData] = useState<OverviewData | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [gridView, setGridView] = useState(() => { try { return localStorage.getItem("journey-analytics-grid") === "1"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("journey-analytics-grid", gridView ? "1" : "0"); } catch { /* ignore */ } }, [gridView]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("journey-analytics-expanded") || "{}"); } catch { return {}; } });
   useEffect(() => { try { localStorage.setItem("journey-analytics-expanded", JSON.stringify(expanded)); } catch { /* ignore */ } }, [expanded]);
   const setAllExpanded = (value: boolean) => setExpanded(Object.fromEntries((data?.funnels ?? []).map((funnel) => [funnel.id, value])));
@@ -280,15 +292,17 @@ export function OverviewPage(props: Props) {
 
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
+  const prevMetrics = data?.previousMetrics ?? null;
+  const prevPerActive = prevMetrics && prevMetrics.userEngagementDuration !== null && prevMetrics.activeUsers ? prevMetrics.userEngagementDuration / prevMetrics.activeUsers : null;
   const perActive = metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null;
   const int = (n: number) => metricNumber(Math.round(n));
   const cards = [
-    { label: "Active Users", raw: metrics.activeUsers, format: int, icon: Users, tone: "blue" as const },
-    { label: "New Users", raw: metrics.newUsers, format: int, icon: UserPlus, tone: "violet" as const },
-    { label: "Crash-affected Users", raw: metrics.crashAffectedUsers, format: int, icon: Bug, tone: "rose" as const },
-    { label: "Avg engagement time / active user", raw: perActive, format: formatEngagementTime, icon: Clock3, tone: "amber" as const },
-    { label: "Engaged sessions / active user", raw: metrics.engagedSessionsPerActiveUser, format: (n: number) => metricNumber(n, 2), icon: Activity, tone: "cyan" as const },
-    { label: "Avg engagement time / session", raw: metrics.averageEngagementTimePerSession, format: formatEngagementTime, icon: Timer, tone: "violet" as const },
+    { label: "Active Users", raw: metrics.activeUsers, previous: prevMetrics?.activeUsers ?? null, format: int, icon: Users, tone: "blue" as const },
+    { label: "New Users", raw: metrics.newUsers, previous: prevMetrics?.newUsers ?? null, format: int, icon: UserPlus, tone: "violet" as const },
+    { label: "Crash-affected Users", raw: metrics.crashAffectedUsers, previous: prevMetrics?.crashAffectedUsers ?? null, lowerIsBetter: true, format: int, icon: Bug, tone: "rose" as const },
+    { label: "Avg engagement time / active user", raw: perActive, previous: prevPerActive, format: formatEngagementTime, icon: Clock3, tone: "amber" as const },
+    { label: "Engaged sessions / active user", raw: metrics.engagedSessionsPerActiveUser, previous: prevMetrics?.engagedSessionsPerActiveUser ?? null, format: (n: number) => metricNumber(n, 2), icon: Activity, tone: "cyan" as const },
+    { label: "Avg engagement time / session", raw: metrics.averageEngagementTimePerSession, previous: prevMetrics?.averageEngagementTimePerSession ?? null, format: formatEngagementTime, icon: Timer, tone: "violet" as const },
   ];
 
   if (appsLoading && !apps.length) return <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}><div className="skeleton h-10 w-64" /><div className="mt-5 grid gap-3 md:grid-cols-3">{[1, 2, 3].map((x) => <div key={x} className="skeleton h-28" />)}</div></AppShell>;
@@ -323,7 +337,6 @@ export function OverviewPage(props: Props) {
                 </div>
                 <div className="w-full min-w-0">
                   <label className="label">Date range</label>
-                  <div className="seg mb-2" role="group" aria-label="Date range presets">{[7, 14, 30, 90].map((days) => <button key={days} type="button" aria-pressed={startDate === daysAgo(days) && endDate === daysAgo(1)} onClick={() => { setStartDate(daysAgo(days)); setEndDate(daysAgo(1)); }}>{days}d</button>)}</div>
                   <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
                 </div>
               </div>
@@ -339,9 +352,9 @@ export function OverviewPage(props: Props) {
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-muted">{eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}</p></div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto"><div className="seg" role="group" aria-label="Expand or collapse funnels"><button type="button" aria-pressed="false" onClick={() => setAllExpanded(true)}>Expand all</button><button type="button" aria-pressed="false" onClick={() => setAllExpanded(false)}>Collapse all</button></div><div className="relative w-full sm:w-72"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" value={eventSearch} onChange={(event) => setEventSearch(event.target.value)} placeholder="Search events..." aria-label="Search events in User Journey" className="field h-[38px] !py-2 !pl-9 !text-xs" /></div></div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto"><button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Show two tables per row" className={`hidden items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition lg:inline-flex ${gridView ? "border-indigo-400 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300" : "border-line bg-surface text-secondary hover:bg-surface-soft"}`}>{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button><div className="seg" role="group" aria-label="Expand or collapse funnels"><button type="button" aria-pressed="false" onClick={() => setAllExpanded(true)}>Expand all</button><button type="button" aria-pressed="false" onClick={() => setAllExpanded(false)}>Collapse all</button></div></div>
         </div>
-        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region space-y-4 ${loading ? "is-updating" : ""}`}>
+        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region ${gridView ? "grid items-start gap-4 lg:grid-cols-2" : "space-y-4"} ${loading ? "is-updating" : ""}`}>
           {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).length ? data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
@@ -353,8 +366,9 @@ export function OverviewPage(props: Props) {
 type FunnelSummary = OverviewData["funnels"][number];
 const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0, searchTerm = "" }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void; searchTerm?: string }) {
   const rows = funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(searchTerm.trim().toLocaleLowerCase())).map((event) => ({ ...event }));
-  const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" }>({ key: "activeUsers", dir: "desc" });
-  const sortedRows = [...rows].sort((a, b) => sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key]);
+  const [sortMode, setSortMode] = useState<"default" | "asc" | "desc">("default");
+  // Default keeps the stored funnel order; asc/desc sort by total users.
+  const sortedRows = sortMode === "default" ? [...rows] : [...rows].sort((a, b) => sortMode === "asc" ? a.activeUsers - b.activeUsers : b.activeUsers - a.activeUsers);
   const previewRows = [...rows].sort((a, b) => b.activeUsers - a.activeUsers).slice(0, 3);
   // Drop % always compares adjacent steps in the configured funnel order, regardless of display sorting.
   const dropByEvent = new Map(rows.map((event, index) => {
@@ -363,25 +377,11 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
     return [event.eventName, drop] as const;
   }));
   const displayRows = sortedRows.map((event) => ({ ...event, drop: dropByEvent.get(event.eventName) ?? null }));
-  const firstUsers = rows[0]?.activeUsers ?? 0;
-  const overallConversion = firstUsers > 0 && rows.length > 1 ? (rows[rows.length - 1]!.activeUsers / firstUsers) * 100 : null;
-  const biggestDrop = rows.reduce<{ name: string; drop: number } | null>((best, event) => {
-    const drop = dropByEvent.get(event.eventName);
-    return drop !== null && drop !== undefined && drop > 0 && (!best || drop > best.drop) ? { name: event.eventName, drop } : best;
-  }, null);
+
   const maxUsers = Math.max(1, ...displayRows.map((row) => row.activeUsers));
   const maxCount = Math.max(1, ...displayRows.map((row) => row.eventCount));
   const maxDrop = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
   const maxGain = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
-  const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
-  const sortHeader = (key: "activeUsers" | "eventCount", label: string) => (
-    <th className="w-1/4 px-4 py-3.5 text-right font-bold" aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
-      <button type="button" onClick={() => toggleSort(key)} className="inline-flex items-center gap-1.5 uppercase hover:text-primary" title={`Sort by ${label}`}>
-        {label}
-        {sort.key === key ? (sort.dir === "asc" ? <ArrowUp size={13} className="text-indigo-600" /> : <ArrowDown size={13} className="text-indigo-600" />) : <ArrowDown size={13} className="opacity-30" />}
-      </button>
-    </th>
-  );
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
@@ -390,15 +390,15 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
         <div className="min-w-0 flex-1"><h3 className="flex items-center gap-1.5 truncate text-sm font-semibold text-primary">{funnel.name}<span title="Event populations are reported independently per event. Drop % compares adjacent steps and does not prove users completed events sequentially." className="inline-flex cursor-help text-muted" role="img" aria-label="About event population comparison"><Info size={14} /></span></h3></div>
         {!expanded && <div className="grid min-w-0 flex-[3] grid-cols-3 items-center gap-x-4 border-l border-line pl-4">
           {previewRows[0] ? <>
-            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Steps</p><p className="text-sm font-semibold tabular-nums text-primary">{rows.length}</p></div>
-            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Biggest drop</p><p className="truncate text-sm font-semibold text-primary" title={biggestDrop?.name}>{biggestDrop ? <span className="heat-loss">{`-${biggestDrop.drop.toFixed(1)}%`}</span> : "—"}</p></div>
-            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">First → last</p><p className="text-sm font-semibold tabular-nums text-primary">{overallConversion === null ? "—" : `${overallConversion.toFixed(1)}%`}</p></div>
+            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Top Event</p><div className="truncate text-sm font-semibold text-primary"><EventName name={previewRows[0].eventName} /></div></div>
+            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Total Users</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].activeUsers.toLocaleString()}</p></div>
+            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Event Count</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].eventCount.toLocaleString()}</p></div>
           </> : <p className="col-span-3 text-center text-xs text-muted">No matching events.</p>}
         </div>}
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
-        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-right font-bold">Drop %</th></tr></thead>
+      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5"><span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Sort by total users</span><div className="seg" role="group" aria-label="Sort order">{(["default", "asc", "desc"] as const).map((mode) => <button key={mode} type="button" aria-pressed={sortMode === mode} onClick={() => setSortMode(mode)}>{mode === "default" ? "Default" : mode === "asc" ? "Asc" : "Desc"}</button>)}</div></div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
+        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Total Users</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Event Count</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
           const cell = "heat-cell w-1/4 px-4 py-3 text-right text-sm tabular-nums";
           const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;

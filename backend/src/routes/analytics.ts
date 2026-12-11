@@ -136,6 +136,14 @@ analyticsRouter.get("/apps/:appId/ga4/campaigns", async (req, res, next) => {
   }
 });
 
+function previousPeriod(startDate: string, endDate: string) {
+  const toUtc = (value: string) => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
+  const fromUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const day = 86_400_000;
+  const length = Math.round((toUtc(endDate) - toUtc(startDate)) / day) + 1;
+  return { startDate: fromUtc(toUtc(startDate) - length * day), endDate: fromUtc(toUtc(startDate) - day) };
+}
+
 analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
   try {
     const app = await getOwnedApp(req.params.appId, req.profileId!);
@@ -168,8 +176,13 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
         range.country,
       ))),
     ]);
+    // Previous period of equal length, for KPI comparison. Fetched after the main batch to stay within GA4's
+    // concurrent-request quota; a failure only removes the comparison indicators.
+    const previousRange = previousPeriod(range.startDate, range.endDate);
+    const previousMetrics = await getOverviewMetrics(client, app.ga4PropertyId, previousRange.startDate, previousRange.endDate, range.appVersion, range.country).catch(() => null);
     res.json({
       metrics,
+      previousMetrics,
       appVersions: choices.appVersions,
       countries: choices.countries,
       timeZone: choices.timeZone,

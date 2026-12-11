@@ -1,4 +1,4 @@
-import { Command, Grid2X2, LayoutDashboard, LogOut, Megaphone, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
+import { Grid2X2, LayoutDashboard, LogOut, Megaphone, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
@@ -105,7 +105,6 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
             <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button type="button" onClick={() => setPaletteOpen(true)} className="button-secondary hidden !px-3 !py-2 text-xs text-secondary md:inline-flex" aria-label="Open command palette"><Command size={14} />Search<span className="kbd">⌘K</span></button>
             {lastSynced && <span className="hidden text-[11px] text-muted lg:inline" aria-live="polite">{timeAgo(lastSynced, now)}</span>}
             {googleConnected
               ? <span className="hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
