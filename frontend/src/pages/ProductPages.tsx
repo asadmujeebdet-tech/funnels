@@ -138,7 +138,8 @@ function formatEngagementTime(seconds: number | null): string {
 
 function heat(value: number, max: number, rgb: string): React.CSSProperties {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
-  return { "--rgb": rgb, "--h": ratio.toFixed(3) } as React.CSSProperties;
+  // Ease the ratio so mid-range values stay distinguishable instead of all looking pale next to one large value.
+  return { "--rgb": rgb, "--h": Math.pow(ratio, 0.75).toFixed(3) } as React.CSSProperties;
 }
 
 function EventName({ name }: { name: string }) {
@@ -335,7 +336,7 @@ export function OverviewPage(props: Props) {
               {filtersChanged && <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-indigo-600 transition hover:bg-surface-soft dark:text-indigo-300"><RotateCcw size={12} />Reset filters</button>}
             </div>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:gap-4"><div className="contents">
             <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
             <div className="relative" ref={versionRef}>
               <label className="label" htmlFor="overview-version">App version</label>
@@ -354,11 +355,11 @@ export function OverviewPage(props: Props) {
                 </div>
               </div>}
             </div>
-            <div className="w-full min-w-0">
+            <div className="w-full min-w-0 sm:col-span-2 md:col-span-1">
               <label className="label">Date range</label>
               <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
             </div>
-          </div>
+          </div></div>
           {loading && <div className="filter-progress" role="status" aria-label="Applying filters"><span /></div>}
         </section>
         {!props.googleConnected && <Alert kind="info">Connect Google Analytics to load actual GA4 metrics. Analytics values are not replaced with sample data.</Alert>}
@@ -374,10 +375,17 @@ export function OverviewPage(props: Props) {
               <option value="default">Default order</option><option value="asc">Total users: Asc</option><option value="desc">Total users: Desc</option>
             </select></div>
             <button type="button" onClick={() => setAllExpanded(!allExpanded)} className="inline-flex h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary">{allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}{allExpanded ? "Collapse all" : "Expand all"}</button>
-            <button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Switch between list and two-column grid" className="hidden h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary lg:inline-flex">{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button>
+            <button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Switch between list and two-column grid" className="hidden h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary xl:inline-flex">{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button>
           </div>
         </div>
-        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div key={sortMode} className={`anim-rise data-region ${gridView ? "grid items-start gap-4 lg:grid-cols-2" : "space-y-4"} ${loading ? "is-updating" : ""}`}>
+        {Boolean(data?.funnels.length) && <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-secondary" aria-label="Heatmap legend">
+          <span className="font-semibold uppercase tracking-wide text-muted">Heatmap</span>
+          <span className="inline-flex items-center gap-2">Users<span className="heat-legend" style={{ "--rgb": "99,102,241" } as React.CSSProperties} />Low → High</span>
+          <span className="inline-flex items-center gap-2">Events<span className="heat-legend" style={{ "--rgb": "14,165,233" } as React.CSSProperties} />Low → High</span>
+          <span className="inline-flex items-center gap-2">Drop<span className="heat-legend" style={{ "--rgb": "244,63,94" } as React.CSSProperties} />Loss</span>
+          <span className="inline-flex items-center gap-2"><span className="heat-legend" style={{ "--rgb": "16,185,129" } as React.CSSProperties} />Gain</span>
+        </div>}
+        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div key={sortMode} className={`anim-rise data-region ${gridView ? "grid items-start gap-4 xl:grid-cols-2" : "space-y-4"} ${loading ? "is-updating" : ""}`}>
           {orderedFunnels.length ? orderedFunnels.map((funnel) => <FunnelSection key={funnel.id} sortMode={sortMode} updating={loading} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
@@ -419,7 +427,14 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
         </div>}
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
+      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><ul className="divide-y divide-line border-t border-line sm:hidden" aria-label={`${funnel.name} events`}>{displayRows.map((event) => {
+          const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
+          return <li key={`m-${funnel.id}-${event.eventName}`} className="px-4 py-3"><div className="mb-2 text-sm font-semibold text-primary"><EventName name={event.eventName} /></div><dl className="grid grid-cols-3 gap-2 text-center">
+            <div className="heat-cell rounded-lg px-2 py-1.5" style={heat(event.activeUsers, maxUsers, "99,102,241")}><dt className="text-[10px] font-semibold uppercase text-secondary">Users</dt><dd className="text-sm font-semibold tabular-nums">{event.activeUsers.toLocaleString()}</dd></div>
+            <div className="heat-cell rounded-lg px-2 py-1.5" style={heat(event.eventCount, maxCount, "14,165,233")}><dt className="text-[10px] font-semibold uppercase text-secondary">Events</dt><dd className="text-sm font-semibold tabular-nums">{event.eventCount.toLocaleString()}</dd></div>
+            <div className="heat-cell rounded-lg px-2 py-1.5" style={dropStyle}><dt className="text-[10px] font-semibold uppercase text-secondary">Drop</dt><dd className="text-sm font-semibold tabular-nums">{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</dd></div>
+          </dl></li>;
+        })}</ul><div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[520px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Total Users</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Event Count</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
           const cell = "heat-cell w-1/4 px-4 py-3 text-right text-sm tabular-nums";
@@ -427,7 +442,7 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
             <td className="w-1/4 px-4 py-3 text-left"><EventName name={event.eventName} /></td>
             <td className={`${cell} relative font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}><span className="num-bar" style={{ width: `${Math.max(2, (event.activeUsers / maxUsers) * 100)}%`, ["--d" as string]: `${i * 45}ms` }} aria-hidden="true" /><span className="relative">{event.activeUsers.toLocaleString()}</span></td>
-            <td className={`${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
+            <td className={`${cell} font-medium`} style={heat(event.eventCount, maxCount, "14,165,233")}>{event.eventCount.toLocaleString()}</td>
             <td className={`${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss font-bold">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain font-bold">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
           </tr>;
         })}</tbody>

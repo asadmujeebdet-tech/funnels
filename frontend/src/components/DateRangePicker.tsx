@@ -102,7 +102,7 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
         <span className="truncate text-sm text-primary">{activePreset ? <><span className="font-semibold">{activePreset}</span><span className="text-secondary"> · {fmt(start)} – {fmt(end)}</span></> : `${fmt(start)} – ${fmt(end)}`}</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Choose date range" className="anim-pop absolute right-0 top-full z-50 mt-2 flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xl sm:flex-row">
+        <div role="dialog" aria-label="Choose date range" className="anim-pop fixed inset-x-3 top-24 z-50 flex max-h-[80vh] flex-col overflow-y-auto rounded-xl border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-none sm:flex-row sm:overflow-visible">
           <ul className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
             {PRESETS.map((preset) => (
               <li key={preset.label}>
@@ -116,7 +116,7 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
               <button type="button" aria-label="Next month" onClick={() => shift(1)} disabled={nextDisabled} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft disabled:opacity-30"><ChevronRight size={16} /></button>
             </div>
             <div className="-mt-6 flex flex-col gap-4 px-4 pb-3 pt-1 sm:flex-row sm:gap-6" onMouseLeave={() => setHover("")}>
-              <Month year={prev.getFullYear()} month={prev.getMonth()} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={(v) => { if (from && !to) setHover(v); }} />
+              <div className="hidden sm:block"><Month year={prev.getFullYear()} month={prev.getMonth()} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={(v) => { if (from && !to) setHover(v); }} /></div>
               <Month year={view.y} month={view.m} from={from} to={to} hover={hover} max={max} onPick={pick} onHover={(v) => { if (from && !to) setHover(v); }} />
             </div>
             <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
