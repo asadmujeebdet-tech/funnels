@@ -70,7 +70,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
 
   return (
     <div className="min-h-screen bg-app text-primary">
-      {mobileOpen && <button className="fixed inset-0 z-40 bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <button className="fixed inset-0 z-[46] bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
       <aside onMouseEnter={() => setSidebarHovered(true)} onMouseLeave={() => setSidebarHovered(false)} className={`fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden bg-nav px-3 py-5 text-slate-300 transition-[width] duration-200 ease-out md:translate-x-0 ${sidebarExpanded ? "w-[250px]" : "w-[72px]"} ${mobileOpen ? "translate-x-0 w-[250px]" : "-translate-x-full md:translate-x-0"}`}>
         <div className="px-2">
           <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
@@ -97,7 +97,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
       </aside>
 
       <div className={`transition-[padding] duration-200 ease-out ${pinned ? "md:pl-[250px]" : "md:pl-[72px]"}`}>
-        <header className="sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7">
+        <header className="sticky top-0 z-[45] flex min-h-[64px] items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
             

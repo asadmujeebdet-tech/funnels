@@ -152,6 +152,7 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       return;
     }
     const range = dateRangeSchema.parse(req.query);
+    res.set("Cache-Control", "no-store");
     const client = await getAnalyticsClient(req.profileId!);
     const features = await prisma.feature.findMany({
       where: { appsId: app.id },

@@ -16,6 +16,9 @@ import {
   Info,
   LayoutGrid,
   Rows3,
+  RotateCcw,
+  SlidersHorizontal,
+  Tag,
   ArrowUpDown,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -297,6 +300,14 @@ export function OverviewPage(props: Props) {
 
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
+  const defaultRange = startDate === daysAgo(7) && endDate === daysAgo(1);
+  const activeFilterCount = (version ? 1 : 0) + (defaultRange ? 0 : 1);
+  const filtersChanged = activeFilterCount > 0;
+  const resetFilters = () => { setVersion(""); setStartDate(daysAgo(7)); setEndDate(daysAgo(1)); };
+  const topUsers = (funnel: OverviewData["funnels"][number]) => Math.max(0, ...funnel.events.map((event) => event.activeUsers));
+  // Asc/Desc reorder the funnel tables themselves by their top total-users value; Default keeps stored order.
+  const orderedFunnels = [...(data?.funnels ?? [])];
+  if (sortMode !== "default") orderedFunnels.sort((a, b) => sortMode === "asc" ? topUsers(a) - topUsers(b) : topUsers(b) - topUsers(a));
   const prevMetrics = data?.previousMetrics ?? null;
   const prevPerActive = prevMetrics && prevMetrics.userEngagementDuration !== null && prevMetrics.activeUsers ? prevMetrics.userEngagementDuration / prevMetrics.activeUsers : null;
   const perActive = metrics.userEngagementDuration !== null && metrics.activeUsers ? metrics.userEngagementDuration / metrics.activeUsers : null;
@@ -316,47 +327,47 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <div className="sticky top-[64px] z-40 -mx-2 bg-app px-2 pb-3 pt-1">
-          <div className="relative">
-            {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 px-1 py-1 text-[11px] font-medium text-secondary" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Applying filters…</span>}
-            <div className="flex flex-col gap-2">
-              {app && <div className="flex min-h-5 flex-wrap items-center justify-end gap-x-5 gap-y-1 text-xs"><div className="inline-flex items-center gap-2"><span className="font-semibold text-secondary">Latest Version :</span><span className="font-normal text-primary">{playMetadata.latestVersion || "—"}</span></div><div className="inline-flex items-center gap-2"><span className="font-semibold text-secondary">Last Update :</span><span className="font-normal text-primary">{formattedLastUpdate}</span></div></div>}
-              <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:grid-cols-3 lg:gap-4">
-                <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
-                <div className="relative" ref={versionRef}>
-                  <label className="label">App Version</label>
-                  <button type="button" className="filter-btn flex h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-primary transition hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
-                    <span className={version ? "text-primary" : "text-secondary"}>{version || "App Version"}</span>
-                    <ChevronDown size={15} className="shrink-0 text-muted" />
-                  </button>
-                  {versionPickerOpen && <div className="anim-pop absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
-                    <div className="border-b border-line p-2.5">
-                      <div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={versionSearch} onChange={(event) => setVersionSearch(event.target.value)} placeholder="Search app versions..." aria-label="Search app versions" /></div>
-                    </div>
-                    <div className="max-h-56 overflow-y-auto p-1" role="listbox" aria-label="App versions">
-                      <button type="button" className={`w-full rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${!version ? "font-semibold text-indigo-600" : "text-primary"}`} onClick={() => { setVersion(""); setVersionPickerOpen(false); }}>All versions</button>
-                      {filteredVersions.map((item) => <button key={item} type="button" role="option" aria-selected={version === item} className={`w-full rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${version === item ? "font-semibold text-indigo-600" : "text-primary"}`} onClick={() => { setVersion(item); setVersionPickerOpen(false); }}>{item}</button>)}
-                      {!filteredVersions.length && <p className="px-3 py-3 text-xs text-muted">No matching app versions.</p>}
-                    </div>
-                  </div>}
-                </div>
-                <div className="w-full min-w-0">
-                  <label className="label">Date range</label>
-                  <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
-                </div>
-              </div>
+        <section aria-label="Filters" className="relative z-30 mb-5 rounded-2xl border border-line bg-surface p-3.5 shadow-card sm:p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex items-center gap-2"><SlidersHorizontal size={15} className="text-indigo-500" /><h2 className="text-sm font-semibold text-primary">Filters</h2>{activeFilterCount > 0 && <span className="badge badge-info">{activeFilterCount} active</span>}</div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
+              {app && <><span>Latest version <span className="font-semibold text-primary">{playMetadata.latestVersion || "—"}</span></span><span>Last update <span className="font-semibold text-primary">{formattedLastUpdate}</span></span></>}
+              {filtersChanged && <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-indigo-600 transition hover:bg-surface-soft dark:text-indigo-300"><RotateCcw size={12} />Reset filters</button>}
             </div>
           </div>
-        </div>
-        {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
-        {loading && <div className="top-progress" role="status" aria-label="Updating analytics"><span /></div>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:gap-4">
+            <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); setData(null); }} /></div>
+            <div className="relative" ref={versionRef}>
+              <label className="label" htmlFor="overview-version">App version</label>
+              <button id="overview-version" type="button" className="field filter-btn flex h-[42px] items-center justify-between gap-2 !py-0 text-left" aria-expanded={versionPickerOpen} aria-haspopup="listbox" onClick={() => { setVersionPickerOpen((open) => !open); setVersionSearch(""); }}>
+                <span className="flex min-w-0 items-center gap-2"><Tag size={15} className="shrink-0 text-indigo-500" /><span className={`truncate text-sm ${version ? "font-semibold text-primary" : "text-secondary"}`}>{version || "All versions"}</span></span>
+                <ChevronDown size={15} className={`shrink-0 text-muted transition-transform duration-150 ${versionPickerOpen ? "rotate-180" : ""}`} />
+              </button>
+              {versionPickerOpen && <div className="anim-pop absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
+                {(data?.appVersions.length ?? 0) > 6 && <div className="border-b border-line p-2.5">
+                  <div className="relative"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus type="search" className="w-full rounded-lg border border-line bg-surface px-3 py-2 pl-9 text-sm text-primary outline-none placeholder:text-muted focus:border-indigo-400" value={versionSearch} onChange={(event) => setVersionSearch(event.target.value)} placeholder="Search versions…" aria-label="Search app versions" /></div>
+                </div>}
+                <div className="max-h-60 overflow-y-auto p-1" role="listbox" aria-label="App versions">
+                  <button type="button" role="option" aria-selected={!version} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${!version ? "font-semibold text-indigo-600 dark:text-indigo-300" : "text-primary"}`} onClick={() => { setVersion(""); setVersionPickerOpen(false); }}>All versions{!version && <Check size={14} />}</button>
+                  {filteredVersions.map((item) => <button key={item} type="button" role="option" aria-selected={version === item} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-soft ${version === item ? "font-semibold text-indigo-600 dark:text-indigo-300" : "text-primary"}`} onClick={() => { setVersion(item); setVersionPickerOpen(false); }}>{item}{version === item && <Check size={14} />}</button>)}
+                  {!filteredVersions.length && <p className="px-3 py-3 text-xs text-muted">No matching app versions.</p>}
+                </div>
+              </div>}
+            </div>
+            <div className="w-full min-w-0">
+              <label className="label">Date range</label>
+              <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
+            </div>
+          </div>
+          {loading && <div className="filter-progress" role="status" aria-label="Applying filters"><span /></div>}
+        </section>
         {!props.googleConnected && <Alert kind="info">Connect Google Analytics to load actual GA4 metrics. Analytics values are not replaced with sample data.</Alert>}
         {props.googleConnected && app && !app.ga4PropertyId && <Alert kind="info">Set and test a GA4 Property ID for this app in Manage Apps before loading metrics.</Alert>}
         <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
           {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} updating={loading} />)}
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-muted">{eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}</p></div>
+          <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-secondary">{new Date(startDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – {new Date(endDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}</p></div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <label className="sr-only" htmlFor="funnel-sort">Sort funnel events</label>
             <div className="relative"><ArrowUpDown size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><select id="funnel-sort" value={sortMode} onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")} className="field h-[38px] cursor-pointer !py-0 !pl-9 !pr-8 !text-xs font-semibold" title="Sort events by total users">
@@ -366,8 +377,8 @@ export function OverviewPage(props: Props) {
             <button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Switch between list and two-column grid" className="hidden h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary lg:inline-flex">{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button>
           </div>
         </div>
-        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region ${gridView ? "grid items-start gap-4 lg:grid-cols-2" : "space-y-4"} ${loading ? "is-updating" : ""}`}>
-          {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).length ? data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} sortMode={sortMode} updating={loading} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
+        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div key={sortMode} className={`anim-rise data-region ${gridView ? "grid items-start gap-4 lg:grid-cols-2" : "space-y-4"} ${loading ? "is-updating" : ""}`}>
+          {orderedFunnels.length ? orderedFunnels.map((funnel) => <FunnelSection key={funnel.id} sortMode={sortMode} updating={loading} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
       </>}
