@@ -16,6 +16,9 @@ import {
   Info,
   LayoutGrid,
   Rows3,
+  ArrowUpDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   TrendingDown,
   TrendingUp,
   Minus,
@@ -222,6 +225,8 @@ export function OverviewPage(props: Props) {
   useEffect(() => { try { localStorage.setItem("journey-analytics-grid", gridView ? "1" : "0"); } catch { /* ignore */ } }, [gridView]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("journey-analytics-expanded") || "{}"); } catch { return {}; } });
   useEffect(() => { try { localStorage.setItem("journey-analytics-expanded", JSON.stringify(expanded)); } catch { /* ignore */ } }, [expanded]);
+  const [sortMode, setSortMode] = useState<"default" | "asc" | "desc">("default");
+  const allExpanded = Boolean(data?.funnels.length) && (data?.funnels ?? []).every((funnel) => expanded[funnel.id]);
   const setAllExpanded = (value: boolean) => setExpanded(Object.fromEntries((data?.funnels ?? []).map((funnel) => [funnel.id, value])));
   const versionRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -313,7 +318,7 @@ export function OverviewPage(props: Props) {
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
         <div className="sticky top-[64px] z-40 -mx-2 bg-app px-2 pb-3 pt-1">
           <div className="relative">
-            {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 px-1 py-1 text-[11px] font-medium text-secondary" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Updating</span>}
+            {loading && <span className="absolute right-4 top-3 inline-flex items-center gap-2 px-1 py-1 text-[11px] font-medium text-secondary" role="status"><span className="live-dot h-2 w-2 rounded-full bg-indigo-500" />Applying filters…</span>}
             <div className="flex flex-col gap-2">
               {app && <div className="flex min-h-5 flex-wrap items-center justify-end gap-x-5 gap-y-1 text-xs"><div className="inline-flex items-center gap-2"><span className="font-semibold text-secondary">Latest Version :</span><span className="font-normal text-primary">{playMetadata.latestVersion || "—"}</span></div><div className="inline-flex items-center gap-2"><span className="font-semibold text-secondary">Last Update :</span><span className="font-normal text-primary">{formattedLastUpdate}</span></div></div>}
               <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:grid-cols-3 lg:gap-4">
@@ -352,10 +357,17 @@ export function OverviewPage(props: Props) {
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-muted">{eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}</p></div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto"><button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Show two tables per row" className={`hidden items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition lg:inline-flex ${gridView ? "border-indigo-400 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300" : "border-line bg-surface text-secondary hover:bg-surface-soft"}`}>{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button><div className="seg" role="group" aria-label="Expand or collapse funnels"><button type="button" aria-pressed="false" onClick={() => setAllExpanded(true)}>Expand all</button><button type="button" aria-pressed="false" onClick={() => setAllExpanded(false)}>Collapse all</button></div></div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <label className="sr-only" htmlFor="funnel-sort">Sort funnel events</label>
+            <div className="relative"><ArrowUpDown size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><select id="funnel-sort" value={sortMode} onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")} className="field h-[38px] cursor-pointer !py-0 !pl-9 !pr-8 !text-xs font-semibold" title="Sort events by total users">
+              <option value="default">Default order</option><option value="asc">Total users: Asc</option><option value="desc">Total users: Desc</option>
+            </select></div>
+            <button type="button" onClick={() => setAllExpanded(!allExpanded)} className="inline-flex h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary">{allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}{allExpanded ? "Collapse all" : "Expand all"}</button>
+            <button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Switch between list and two-column grid" className="hidden h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary lg:inline-flex">{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button>
+          </div>
         </div>
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region ${gridView ? "grid items-start gap-4 lg:grid-cols-2" : "space-y-4"} ${loading ? "is-updating" : ""}`}>
-          {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).length ? data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
+          {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).length ? data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} sortMode={sortMode} updating={loading} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
         </div>}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
       </>}
@@ -364,9 +376,8 @@ export function OverviewPage(props: Props) {
 }
 
 type FunnelSummary = OverviewData["funnels"][number];
-const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, onEdit, animKey = 0, searchTerm = "" }: { animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void; searchTerm?: string }) {
+const FunnelSection = function FunnelSection({ sortMode, updating = false, app, funnel, expanded, onToggle, onEdit, animKey = 0, searchTerm = "" }: { sortMode: "default" | "asc" | "desc"; updating?: boolean; animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void; searchTerm?: string }) {
   const rows = funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(searchTerm.trim().toLocaleLowerCase())).map((event) => ({ ...event }));
-  const [sortMode, setSortMode] = useState<"default" | "asc" | "desc">("default");
   // Default keeps the stored funnel order; asc/desc sort by total users.
   const sortedRows = sortMode === "default" ? [...rows] : [...rows].sort((a, b) => sortMode === "asc" ? a.activeUsers - b.activeUsers : b.activeUsers - a.activeUsers);
   const previewRows = [...rows].sort((a, b) => b.activeUsers - a.activeUsers).slice(0, 3);
@@ -383,7 +394,7 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
   const maxDrop = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
   const maxGain = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
   return (
-    <Card className="overflow-hidden">
+    <Card className={`funnel-card overflow-hidden ${updating ? "is-updating" : ""}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
         <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</button>
         {app ? <IconTile app={app} size="sm" /> : <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={17} /></span>}
@@ -397,7 +408,7 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
         </div>}
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
-      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5"><span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Sort by total users</span><div className="seg" role="group" aria-label="Sort order">{(["default", "asc", "desc"] as const).map((mode) => <button key={mode} type="button" aria-pressed={sortMode === mode} onClick={() => setSortMode(mode)}>{mode === "default" ? "Default" : mode === "asc" ? "Asc" : "Desc"}</button>)}</div></div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
+      <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
         <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Total Users</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Event Count</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
           const cell = "heat-cell w-1/4 px-4 py-3 text-right text-sm tabular-nums";

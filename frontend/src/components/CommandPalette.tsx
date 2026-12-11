@@ -1,4 +1,4 @@
-import { CornerDownLeft, LayoutDashboard, Megaphone, Moon, Search, Sun, Workflow, Grid2X2, LogOut, type LucideIcon } from "lucide-react";
+import { CornerDownLeft, LayoutDashboard, Moon, Search, Sun, Workflow, Grid2X2, LogOut, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { services } from "../services/api";
@@ -26,7 +26,6 @@ export function CommandPalette({ open, onClose, onLogout }: { open: boolean; onC
     const go = (to: string) => () => { navigate(to); onClose(); };
     return [
       { id: "overview", label: "Go to Overview", hint: "Page", icon: LayoutDashboard, run: go("/overview") },
-      { id: "campaigns", label: "Go to Campaigns", hint: "Page", icon: Megaphone, run: go("/campaigns") },
       { id: "funnels", label: "Go to Funnels", hint: "Page", icon: Workflow, run: go("/funnels") },
       { id: "apps", label: "Go to Manage Apps", hint: "Page", icon: Grid2X2, run: go("/apps") },
       ...apps.map((app) => ({ id: `app-${app.id}`, label: `Open ${app.name}`, hint: "App", icon: LayoutDashboard, run: go(`/overview?app=${encodeURIComponent(app.id)}`) })),

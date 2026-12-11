@@ -13,6 +13,7 @@ type WorkspaceContextValue = {
   refresh: () => Promise<void>;
   refreshing: boolean;
   lastSynced: Date | null;
+  reauthRequired: boolean;
   markSynced: () => void;
   toastMessage: { message: string; kind: ToastKind } | null;
 };
@@ -28,6 +29,12 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [toastMessage, setToastMessage] = useState<WorkspaceContextValue["toastMessage"]>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [reauthRequired, setReauthRequired] = useState(false);
+  useEffect(() => {
+    const flag = () => setReauthRequired(true);
+    window.addEventListener("google-reauth-required", flag);
+    return () => window.removeEventListener("google-reauth-required", flag);
+  }, []);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
   const markSynced = useCallback(() => setLastSynced(new Date()), []);
   const refreshHandler = useRef<RefreshHandler | null>(null);
@@ -75,8 +82,8 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
   }, [refreshing, toast]);
 
   const value = useMemo(() => ({
-    theme, dark: resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, lastSynced, markSynced, toastMessage,
-  }), [theme, resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, lastSynced, markSynced, toastMessage]);
+    theme, dark: resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, lastSynced, reauthRequired, markSynced, toastMessage,
+  }), [theme, resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, lastSynced, reauthRequired, markSynced, toastMessage]);
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 

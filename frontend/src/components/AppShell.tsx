@@ -1,7 +1,8 @@
-import { Grid2X2, LayoutDashboard, LogOut, Megaphone, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
+import { KeyRound, Grid2X2, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
+import { googleAuthUrl } from "../services/api";
 import { useWorkspace } from "../state/WorkspaceContext";
 import { CommandPalette } from "./CommandPalette";
 
@@ -22,14 +23,12 @@ type Props = PropsWithChildren<{
 
 const nav = [
   { to: "/overview", label: "Overview", icon: LayoutDashboard },
-  { to: "/campaigns", label: "Campaigns", icon: Megaphone },
   { to: "/funnels", label: "Funnels", icon: Workflow },
   { to: "/apps", label: "Manage Apps", icon: Grid2X2 },
 ];
 
 const pageTitles: Record<string, string> = {
   "/overview": "Overview",
-  "/campaigns": "Campaigns",
   "/funnels": "Funnels",
   "/apps": "Manage Apps",
 };
@@ -62,7 +61,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
   }, [menuOpen]);
   const location = useLocation();
-  const { theme, setTheme, refresh, refreshing, toastMessage, lastSynced } = useWorkspace();
+  const { theme, setTheme, refresh, refreshing, toastMessage, lastSynced, reauthRequired } = useWorkspace();
   const title = pageTitles[location.pathname] ?? "GA4 Journey Analytics";
 
   if (!profile) return <div className="min-h-screen bg-app px-4 py-10 text-primary">{children}</div>;
@@ -106,7 +105,9 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {lastSynced && <span className="hidden text-[11px] text-muted lg:inline" aria-live="polite">{timeAgo(lastSynced, now)}</span>}
-            {googleConnected
+            {reauthRequired
+              ? <a href={googleAuthUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-2.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 sm:px-3.5"><KeyRound size={14} />Re-authenticate</a>
+              : googleConnected
               ? <span className="hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
               : <a href="/api/v1/auth/google" className="inline-flex items-center rounded-lg bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 sm:px-3.5">Connect Google Analytics</a>}
             <button onClick={() => void refresh()} disabled={refreshing} className="button-secondary !px-2.5 !py-2 text-xs sm:!px-3.5" aria-label="Refresh data">
@@ -128,13 +129,14 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
               {menuOpen && <div role="menu" className="anim-pop absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
                 <div className="px-3 py-2"><p className="truncate text-sm font-semibold text-primary">{profile.name || "Account"}</p><p className="truncate text-xs text-muted">{profile.email}</p></div>
                 <div className="my-1 border-t border-line" />
+                <a role="menuitem" href={googleAuthUrl} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-secondary hover:bg-surface-soft hover:text-primary"><KeyRound size={15} />Re-authenticate Google</a>
                 <button role="menuitem" onClick={() => { setTheme(nextTheme); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-secondary hover:bg-surface-soft hover:text-primary">{theme === "dark" ? <Moon size={15} /> : <Sun size={15} />}Theme: {themeLabel}</button>
                 <button role="menuitem" onClick={() => { setMenuOpen(false); onLogout(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 hover:bg-surface-soft"><LogOut size={15} />Sign out</button>
               </div>}
             </div>
           </div>
         </header>
-        <main key={location.pathname} className="app-main mx-auto max-w-[1680px] px-4 pb-6 pt-3 sm:px-8 sm:pb-9 sm:pt-4">{children}</main>
+        <main key={location.pathname} className="app-main mx-auto max-w-[1680px] px-4 pb-6 pt-3 sm:px-8 sm:pb-9 sm:pt-4">{reauthRequired && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/60 bg-[var(--warning-bg)] px-4 py-3 text-sm text-[var(--warning-fg)]"><span className="flex items-center gap-2"><KeyRound size={16} />Your Google Analytics connection has expired. Re-authenticate to load fresh data.</span><a href={googleAuthUrl} className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-600">Re-authenticate Google</a></div>}{children}</main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onLogout={onLogout} />
       {toastMessage && <div role={toastMessage.kind === "error" ? "alert" : "status"} className={`fixed right-4 top-[82px] z-[70] max-w-[min(90vw,440px)] rounded-lg border px-4 py-3 text-sm shadow-lg ${toastMessage.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{toastMessage.message}</div>}

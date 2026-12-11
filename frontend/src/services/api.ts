@@ -20,6 +20,12 @@ export const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+export const REAUTH_EVENT = "google-reauth-required";
+api.interceptors.response.use((response) => response, (error) => {
+  if (error?.response?.data?.code === "GOOGLE_REAUTH_REQUIRED") window.dispatchEvent(new Event(REAUTH_EVENT));
+  return Promise.reject(error);
+});
+
 export const services = {
   me: async () => (await api.get<{ profile: Profile; googleConnected: boolean }>("/auth/me")).data,
   apps: async () => (await api.get<Application[]>("/apps")).data,
