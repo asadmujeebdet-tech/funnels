@@ -30,6 +30,16 @@
           }
           box.textContent += msg + "\n";
         }
+        function probe(path) {
+          return fetch(path, { credentials: "include" })
+            .then(function (r) {
+              var type = r.headers.get("content-type");
+              return r.text().then(function (t) {
+                show("GET " + path + " -> " + r.status + " [" + type + "] " + t.slice(0, 300).replace(/\s+/g, " "));
+              });
+            })
+            .catch(function (err) { show("FETCH FAILED " + path + ": " + err.message); });
+        }
         window.addEventListener("error", function (e) {
           show("JS ERROR: " + e.message + " @ " + e.filename + ":" + e.lineno);
         });
@@ -38,16 +48,10 @@
         });
         window.addEventListener("load", function () {
           setTimeout(function () {
-            var root = document.getElementById("root");
-            show("PAGE TEXT: " + (root ? root.innerText.slice(0, 150) : "no #root"));
-            fetch("/api/v1/auth/me", { credentials: "include" })
-              .then(function (r) {
-                return r.text().then(function (t) {
-                  show("GET /api/v1/auth/me -> " + r.status + " " + t.slice(0, 400));
-                });
-              })
-              .catch(function (err) { show("FETCH FAILED: " + err.message); });
-          }, 6000);
+            probe("/api/v1/auth/me")
+              .then(function () { return probe("/api/v1/apps"); })
+              .then(function () { return probe("/api/health"); });
+          }, 3000);
         });
       })();
     </script>
