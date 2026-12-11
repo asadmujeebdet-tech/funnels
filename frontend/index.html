@@ -18,43 +18,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <script>
-      (function () {
-        function show(msg) {
-          var box = document.getElementById("debug-box");
-          if (!box) {
-            box = document.createElement("pre");
-            box.id = "debug-box";
-            box.style.cssText = "position:fixed;left:0;right:0;bottom:0;max-height:60vh;overflow:auto;margin:0;padding:12px;background:#111;color:#0f0;font:12px/1.4 monospace;z-index:99999;white-space:pre-wrap";
-            (document.body || document.documentElement).appendChild(box);
-          }
-          box.textContent += msg + "\n";
-        }
-        function probe(path) {
-          return fetch(path, { credentials: "include" })
-            .then(function (r) {
-              var type = r.headers.get("content-type");
-              return r.text().then(function (t) {
-                show("GET " + path + " -> " + r.status + " [" + type + "] " + t.slice(0, 300).replace(/\s+/g, " "));
-              });
-            })
-            .catch(function (err) { show("FETCH FAILED " + path + ": " + err.message); });
-        }
-        window.addEventListener("error", function (e) {
-          show("JS ERROR: " + e.message + " @ " + e.filename + ":" + e.lineno);
-        });
-        window.addEventListener("unhandledrejection", function (e) {
-          show("PROMISE ERROR: " + ((e.reason && e.reason.message) || e.reason));
-        });
-        window.addEventListener("load", function () {
-          setTimeout(function () {
-            probe("/api/v1/auth/me")
-              .then(function () { return probe("/api/v1/apps"); })
-              .then(function () { return probe("/api/health"); });
-          }, 3000);
-        });
-      })();
-    </script>
     <title>Journey Analytics</title>
     <style>
       html,body{margin:0;background:#f5f6fa}html.dark,html[data-theme="dark"]{background:#0b1120}
