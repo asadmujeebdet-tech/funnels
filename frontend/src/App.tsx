@@ -17,15 +17,38 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const navigate = useNavigate();
 
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  // Serverless cold starts (and a cold database connection) can make the first
+  // /auth/me call slow or fail once, so retry before giving up instead of
+  // showing the landing page as if the workspace were unavailable.
   useEffect(() => {
-    services.me().then((session) => {
-      setProfile(session.profile);
-      setGoogleConnected(session.googleConnected);
-    }).catch(() => {
+    let cancelled = false;
+    setLoadError(false);
+    setReady(false);
+    (async () => {
+      for (let i = 0; i < 3; i += 1) {
+        try {
+          const session = await services.me();
+          if (cancelled) return;
+          setProfile(session.profile);
+          setGoogleConnected(session.googleConnected);
+          setReady(true);
+          return;
+        } catch {
+          if (cancelled) return;
+          if (i < 2) await new Promise((resolve) => window.setTimeout(resolve, 1500 * (i + 1)));
+        }
+      }
+      if (cancelled) return;
       setProfile(null);
       setGoogleConnected(false);
-    }).finally(() => setReady(true));
-  }, []);
+      setLoadError(true);
+      setReady(true);
+    })();
+    return () => { cancelled = true; };
+  }, [attempt]);
 
   async function logout() {
     await api.post("/auth/logout");
@@ -35,6 +58,7 @@ export default function App() {
   }
 
   if (!ready) return <Splash />;
+  if (loadError) return <LoadFailed onRetry={() => setAttempt((n) => n + 1)} />;
 
   return (
     <WorkspaceProvider>
@@ -71,6 +95,16 @@ function Splash() {
       <p className="splash-title">Journey Analytics</p>
       <div className="splash-bar"><span /></div>
       <p className="splash-note">{slow ? "Waking up the server… this can take a few seconds." : "Loading your workspace…"}</p>
+    </div>
+  );
+}
+
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="splash" role="alert">
+      <p className="splash-title">Couldn't reach the server</p>
+      <p className="splash-note">The workspace didn't respond. It may still be starting up.</p>
+      <button type="button" onClick={onRetry} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Try again</button>
     </div>
   );
 }
