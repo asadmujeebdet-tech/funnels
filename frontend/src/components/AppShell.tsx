@@ -1,8 +1,17 @@
-import { Grid2X2, LayoutDashboard, Menu, Moon, RefreshCw, Sun, Workflow } from "lucide-react";
-import { useState, type PropsWithChildren } from "react";
+import { Command, Grid2X2, LayoutDashboard, LogOut, Megaphone, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
+import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
 import { useWorkspace } from "../state/WorkspaceContext";
+import { CommandPalette } from "./CommandPalette";
+
+const PIN_KEY = "journey-analytics-sidebar-pinned";
+
+function timeAgo(date: Date | null, now: number) {
+  if (!date) return "";
+  const minutes = Math.floor((now - date.getTime()) / 60000);
+  return minutes < 1 ? "Synced just now" : minutes < 60 ? `Synced ${minutes} min ago` : `Synced ${Math.floor(minutes / 60)} h ago`;
+}
 
 type Props = PropsWithChildren<{
   profile: Profile | null;
@@ -13,12 +22,14 @@ type Props = PropsWithChildren<{
 
 const nav = [
   { to: "/overview", label: "Overview", icon: LayoutDashboard },
+  { to: "/campaigns", label: "Campaigns", icon: Megaphone },
   { to: "/funnels", label: "Funnels", icon: Workflow },
   { to: "/apps", label: "Manage Apps", icon: Grid2X2 },
 ];
 
 const pageTitles: Record<string, string> = {
   "/overview": "Overview",
+  "/campaigns": "Campaigns",
   "/funnels": "Funnels",
   "/apps": "Manage Apps",
 };
@@ -27,12 +38,31 @@ function initials(profile: Profile) {
   return (profile.name || profile.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("");
 }
 
-export function AppShell({ profile, googleConnected = false, playStoreUrl, children }: Props) {
+export function AppShell({ profile, googleConnected = false, playStoreUrl, onLogout, children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
-  const sidebarExpanded = mobileOpen || sidebarHovered;
+  const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === "1"; } catch { return false; } });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const menuRef = useRef<HTMLDivElement>(null);
+  const sidebarExpanded = mobileOpen || pinned || sidebarHovered;
+  useEffect(() => { try { localStorage.setItem(PIN_KEY, pinned ? "1" : "0"); } catch { /* ignore */ } }, [pinned]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setPaletteOpen((open) => !open); } };
+    window.addEventListener("keydown", onKey);
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => { window.removeEventListener("keydown", onKey); window.clearInterval(timer); };
+  }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => { if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false); };
+    const esc = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
+  }, [menuOpen]);
   const location = useLocation();
-  const { theme, setTheme, refresh, refreshing, toastMessage } = useWorkspace();
+  const { theme, setTheme, refresh, refreshing, toastMessage, lastSynced } = useWorkspace();
   const title = pageTitles[location.pathname] ?? "GA4 Journey Analytics";
 
   if (!profile) return <div className="min-h-screen bg-app px-4 py-10 text-primary">{children}</div>;
@@ -60,19 +90,23 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
           <div className={`flex items-center rounded-lg px-2 py-2 ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-xs font-bold text-indigo-200">{initials(profile)}</span>
             {sidebarExpanded && <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-white">{profile.name || "Account"}</p><p className="truncate text-[11px] text-slate-500">{profile.email}</p></div>}
-            {sidebarExpanded && <span className="ml-auto rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">Shared</span>}
           </div>
+          <button type="button" onClick={() => setPinned((value) => !value)} aria-pressed={pinned} aria-label={pinned ? "Unpin sidebar" : "Pin sidebar open"} className={`mt-2 hidden w-full items-center rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-white/5 hover:text-white md:flex ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
+            {pinned ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}{sidebarExpanded && <span>{pinned ? "Unpin sidebar" : "Pin sidebar"}</span>}
+          </button>
         </div>
       </aside>
 
-      <div className={`transition-[padding] duration-200 ease-out ${sidebarExpanded ? "md:pl-[250px]" : "md:pl-[72px]"}`}>
+      <div className={`transition-[padding] duration-200 ease-out ${pinned ? "md:pl-[250px]" : "md:pl-[72px]"}`}>
         <header className="sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
             
-            <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p><p className="hidden text-[11px] text-muted sm:block">Home <span className="px-1.5">/</span> {title}</p></div>
+            <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button type="button" onClick={() => setPaletteOpen(true)} className="button-secondary hidden !px-3 !py-2 text-xs text-secondary md:inline-flex" aria-label="Open command palette"><Command size={14} />Search<span className="kbd">⌘K</span></button>
+            {lastSynced && <span className="hidden text-[11px] text-muted lg:inline" aria-live="polite">{timeAgo(lastSynced, now)}</span>}
             {googleConnected
               ? <span className="hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
               : <a href="/api/v1/auth/google" className="inline-flex items-center rounded-lg bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 sm:px-3.5">Connect Google Analytics</a>}
@@ -89,11 +123,21 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, child
                 <path fill="#EA4335" d="m25 24 6.2 6.6 8.1-4.7c2.4-1.4 2.4-3.7 0-5.1l-8.1-4.7L25 24Z"/>
                 <path fill="#FBBC04" d="M7.2 43.1c.9.4 2.6-.1 4.5-1.3l19.5-11.2L25 24 7.2 43.1Z"/>
               </svg>
-            </a> : <span className="ml-1 grid h-8 w-8 place-items-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{initials(profile)}</span>}
+            </a> : null}
+            <div ref={menuRef} className="relative ml-1">
+              <button type="button" onClick={() => setMenuOpen((open) => !open)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Account menu" className="grid h-8 w-8 place-items-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">{initials(profile)}</button>
+              {menuOpen && <div role="menu" className="anim-pop absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+                <div className="px-3 py-2"><p className="truncate text-sm font-semibold text-primary">{profile.name || "Account"}</p><p className="truncate text-xs text-muted">{profile.email}</p></div>
+                <div className="my-1 border-t border-line" />
+                <button role="menuitem" onClick={() => { setTheme(nextTheme); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-secondary hover:bg-surface-soft hover:text-primary">{theme === "dark" ? <Moon size={15} /> : <Sun size={15} />}Theme: {themeLabel}</button>
+                <button role="menuitem" onClick={() => { setMenuOpen(false); onLogout(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 hover:bg-surface-soft"><LogOut size={15} />Sign out</button>
+              </div>}
+            </div>
           </div>
         </header>
         <main key={location.pathname} className="app-main mx-auto max-w-[1680px] px-4 pb-6 pt-3 sm:px-8 sm:pb-9 sm:pt-4">{children}</main>
       </div>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onLogout={onLogout} />
       {toastMessage && <div role={toastMessage.kind === "error" ? "alert" : "status"} className={`fixed right-4 top-[82px] z-[70] max-w-[min(90vw,440px)] rounded-lg border px-4 py-3 text-sm shadow-lg ${toastMessage.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{toastMessage.message}</div>}
     </div>
   );

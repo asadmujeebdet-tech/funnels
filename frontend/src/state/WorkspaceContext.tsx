@@ -12,6 +12,8 @@ type WorkspaceContextValue = {
   registerRefresh: (handler: RefreshHandler) => () => void;
   refresh: () => Promise<void>;
   refreshing: boolean;
+  lastSynced: Date | null;
+  markSynced: () => void;
   toastMessage: { message: string; kind: ToastKind } | null;
 };
 
@@ -26,6 +28,8 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [toastMessage, setToastMessage] = useState<WorkspaceContextValue["toastMessage"]>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const markSynced = useCallback(() => setLastSynced(new Date()), []);
   const refreshHandler = useRef<RefreshHandler | null>(null);
   const resolvedDark = theme === "dark" || (theme === "system" && systemDark);
 
@@ -61,6 +65,7 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
     setRefreshing(true);
     try {
       await refreshHandler.current();
+      setLastSynced(new Date());
       toast("Data updated.", "success");
     } catch (error) {
       toast(error instanceof Error ? `Unable to refresh data. ${error.message}` : "Unable to refresh data. Previous data is still displayed.", "error");
@@ -70,8 +75,8 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
   }, [refreshing, toast]);
 
   const value = useMemo(() => ({
-    theme, dark: resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, toastMessage,
-  }), [theme, resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, toastMessage]);
+    theme, dark: resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, lastSynced, markSynced, toastMessage,
+  }), [theme, resolvedDark, setTheme, toast, registerRefresh, refresh, refreshing, lastSynced, markSynced, toastMessage]);
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 

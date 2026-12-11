@@ -1,4 +1,5 @@
-import { Activity, BarChart3, Workflow } from "lucide-react";
+import { Activity, BarChart3, Lock, Workflow } from "lucide-react";
+import { googleAuthUrl } from "../services/api";
 
 const features = [
   { icon: Workflow, title: "Ordered feature journeys", text: "Organize GA4 events around the product experiences you want to understand." },
@@ -24,6 +25,10 @@ export function Landing() {
         <p className="mx-auto mt-6 max-w-xl text-base leading-7 text-secondary">
           This shared workspace is ready for your Operations team. Connect the company's Google account with read-only Analytics access to load live GA4 data.
         </p>
+        <div className="mt-8 flex flex-col items-center gap-3">
+          <a href={googleAuthUrl} className="button-primary !px-6 !py-3 text-base shadow-glow">Continue with Google</a>
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted"><Lock size={12} /> Read-only Analytics access. Tokens are encrypted server-side.</p>
+        </div>
       </section>
       <section className="mt-16 grid gap-4 md:grid-cols-3">
         {features.map(({ icon: Icon, title, text }) => (

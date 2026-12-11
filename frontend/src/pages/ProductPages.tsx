@@ -13,6 +13,7 @@ import {
   CircleAlert,
   ExternalLink,
     ImagePlus,
+  Info,
   Layers,
   GripVertical,
   Pencil,
@@ -174,7 +175,7 @@ function MetricCard({ label, raw, format, icon: Icon, tone, index = 0, updating 
 }) {
   const tones = { blue: "bg-blue-50 text-blue-600", violet: "bg-violet-50 text-violet-600", rose: "bg-rose-50 text-rose-600", green: "bg-emerald-50 text-emerald-600", amber: "bg-amber-50 text-amber-600", cyan: "bg-cyan-50 text-cyan-600" };
   const shown = useCountUp(raw);
-  return <section style={{ "--d": `${index * 70}ms` } as React.CSSProperties} className={`metric-card anim-rise rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5 ${updating ? "is-updating" : ""}`}><div className="flex items-start gap-2.5"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span><p className="min-h-9 text-[13px] font-semibold leading-[18px] text-secondary">{label}</p></div><p className="mt-4 truncate text-3xl font-semibold tabular-nums tracking-tight text-primary">{shown === null ? "—" : format(shown)}</p></section>;
+  return <section style={{ "--d": `${index * 70}ms` } as React.CSSProperties} className={`metric-card is-static anim-rise rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5 ${updating ? "is-updating" : ""}`}><div className="flex items-start gap-2.5"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span><p className="min-h-9 text-[13px] font-semibold leading-[18px] text-secondary">{label}</p></div><p className="mt-4 truncate text-3xl font-semibold tabular-nums tracking-tight text-primary">{shown === null ? "—" : format(shown)}</p></section>;
 }
 
 const EMPTY_METRICS: OverviewMetrics = {
@@ -207,7 +208,9 @@ export function OverviewPage(props: Props) {
   const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("journey-analytics-expanded") || "{}"); } catch { return {}; } });
+  useEffect(() => { try { localStorage.setItem("journey-analytics-expanded", JSON.stringify(expanded)); } catch { /* ignore */ } }, [expanded]);
+  const setAllExpanded = (value: boolean) => setExpanded(Object.fromEntries((data?.funnels ?? []).map((funnel) => [funnel.id, value])));
   const versionRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!versionPickerOpen) return;
@@ -320,6 +323,7 @@ export function OverviewPage(props: Props) {
                 </div>
                 <div className="w-full min-w-0">
                   <label className="label">Date range</label>
+                  <div className="seg mb-2" role="group" aria-label="Date range presets">{[7, 14, 30, 90].map((days) => <button key={days} type="button" aria-pressed={startDate === daysAgo(days) && endDate === daysAgo(1)} onClick={() => { setStartDate(daysAgo(days)); setEndDate(daysAgo(1)); }}>{days}d</button>)}</div>
                   <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
                 </div>
               </div>
@@ -327,7 +331,7 @@ export function OverviewPage(props: Props) {
           </div>
         </div>
         {(version || country) && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-secondary">Filters:{version && <span key={`v-${version}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">Version {version}<button aria-label="Clear version filter" onClick={() => setVersion("")}><X size={12} /></button></span>}{country && <span key={`c-${country}`} className="chip anim-chip !border-indigo-100 !bg-indigo-50 !text-indigo-700">{country}<button aria-label="Clear country filter" onClick={() => setCountry("")}><X size={12} /></button></span>}</div>}
-        {loading && <div className="filter-loading-track" role="status" aria-label="Updating analytics"><span /></div>}
+        {loading && <div className="top-progress" role="status" aria-label="Updating analytics"><span /></div>}
         {!props.googleConnected && <Alert kind="info">Connect Google Analytics to load actual GA4 metrics. Analytics values are not replaced with sample data.</Alert>}
         {props.googleConnected && app && !app.ga4PropertyId && <Alert kind="info">Set and test a GA4 Property ID for this app in Manage Apps before loading metrics.</Alert>}
         <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
@@ -335,7 +339,7 @@ export function OverviewPage(props: Props) {
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-muted">{eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}</p></div>
-          <div className="relative w-full sm:w-72"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" value={eventSearch} onChange={(event) => setEventSearch(event.target.value)} placeholder="Search events..." aria-label="Search events in User Journey" className="field h-[38px] !py-2 !pl-9 !text-xs" /></div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto"><div className="seg" role="group" aria-label="Expand or collapse funnels"><button type="button" aria-pressed="false" onClick={() => setAllExpanded(true)}>Expand all</button><button type="button" aria-pressed="false" onClick={() => setAllExpanded(false)}>Collapse all</button></div><div className="relative w-full sm:w-72"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" value={eventSearch} onChange={(event) => setEventSearch(event.target.value)} placeholder="Search events..." aria-label="Search events in User Journey" className="field h-[38px] !py-2 !pl-9 !text-xs" /></div></div>
         </div>
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div className={`data-region space-y-4 ${loading ? "is-updating" : ""}`}>
           {data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).length ? data.funnels.filter((funnel) => !eventSearch.trim() || funnel.events.some((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase()))).map((funnel) => <FunnelSection key={funnel.id} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
@@ -352,20 +356,26 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
   const [sort, setSort] = useState<{ key: "activeUsers" | "eventCount"; dir: "asc" | "desc" }>({ key: "activeUsers", dir: "desc" });
   const sortedRows = [...rows].sort((a, b) => sort.dir === "asc" ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key]);
   const previewRows = [...rows].sort((a, b) => b.activeUsers - a.activeUsers).slice(0, 3);
-  const displayRows = sortedRows.map((event, index) => {
-    const previous = sortedRows[index - 1];
-    const drop = !previous || previous.activeUsers === 0
-      ? null
-      : ((previous.activeUsers - event.activeUsers) / previous.activeUsers) * 100;
-    return { ...event, drop };
-  });
+  // Drop % always compares adjacent steps in the configured funnel order, regardless of display sorting.
+  const dropByEvent = new Map(rows.map((event, index) => {
+    const previous = rows[index - 1];
+    const drop = !previous || previous.activeUsers === 0 ? null : ((previous.activeUsers - event.activeUsers) / previous.activeUsers) * 100;
+    return [event.eventName, drop] as const;
+  }));
+  const displayRows = sortedRows.map((event) => ({ ...event, drop: dropByEvent.get(event.eventName) ?? null }));
+  const firstUsers = rows[0]?.activeUsers ?? 0;
+  const overallConversion = firstUsers > 0 && rows.length > 1 ? (rows[rows.length - 1]!.activeUsers / firstUsers) * 100 : null;
+  const biggestDrop = rows.reduce<{ name: string; drop: number } | null>((best, event) => {
+    const drop = dropByEvent.get(event.eventName);
+    return drop !== null && drop !== undefined && drop > 0 && (!best || drop > best.drop) ? { name: event.eventName, drop } : best;
+  }, null);
   const maxUsers = Math.max(1, ...displayRows.map((row) => row.activeUsers));
   const maxCount = Math.max(1, ...displayRows.map((row) => row.eventCount));
   const maxDrop = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) > 0 ? row.drop! : 0));
   const maxGain = Math.max(0, ...displayRows.map((row) => (row.drop ?? 0) < 0 ? Math.abs(row.drop!) : 0));
   const toggleSort = (key: "activeUsers" | "eventCount") => setSort((current) => ({ key, dir: current?.key === key && current.dir === "desc" ? "asc" : "desc" }));
   const sortHeader = (key: "activeUsers" | "eventCount", label: string) => (
-    <th className="w-1/4 px-4 py-3.5 text-center font-bold" aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+    <th className="w-1/4 px-4 py-3.5 text-right font-bold" aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => toggleSort(key)} className="inline-flex items-center gap-1.5 uppercase hover:text-primary" title={`Sort by ${label}`}>
         {label}
         {sort.key === key ? (sort.dir === "asc" ? <ArrowUp size={13} className="text-indigo-600" /> : <ArrowDown size={13} className="text-indigo-600" />) : <ArrowDown size={13} className="opacity-30" />}
@@ -377,24 +387,24 @@ const FunnelSection = function FunnelSection({ app, funnel, expanded, onToggle, 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
         <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</button>
         {app ? <IconTile app={app} size="sm" /> : <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={17} /></span>}
-        <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-primary">{funnel.name}</h3></div>
+        <div className="min-w-0 flex-1"><h3 className="flex items-center gap-1.5 truncate text-sm font-semibold text-primary">{funnel.name}<span title="Event populations are reported independently per event. Drop % compares adjacent steps and does not prove users completed events sequentially." className="inline-flex cursor-help text-muted" role="img" aria-label="About event population comparison"><Info size={14} /></span></h3></div>
         {!expanded && <div className="grid min-w-0 flex-[3] grid-cols-3 items-center gap-x-4 border-l border-line pl-4">
           {previewRows[0] ? <>
-            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Top Event</p><div className="truncate text-sm font-semibold text-primary"><EventName name={previewRows[0].eventName} /></div></div>
-            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Total Users</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].activeUsers.toLocaleString()}</p></div>
-            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Event Count</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].eventCount.toLocaleString()}</p></div>
+            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Steps</p><p className="text-sm font-semibold tabular-nums text-primary">{rows.length}</p></div>
+            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Biggest drop</p><p className="truncate text-sm font-semibold text-primary" title={biggestDrop?.name}>{biggestDrop ? <span className="heat-loss">{`-${biggestDrop.drop.toFixed(1)}%`}</span> : "—"}</p></div>
+            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">First → last</p><p className="text-sm font-semibold tabular-nums text-primary">{overallConversion === null ? "—" : `${overallConversion.toFixed(1)}%`}</p></div>
           </> : <p className="col-span-3 text-center text-xs text-muted">No matching events.</p>}
         </div>}
         <button className="button-secondary !px-2.5 !py-2 text-xs" onClick={onEdit} aria-label={`Edit ${funnel.name}`}><Pencil size={14} className="text-rose-600" /><span className="hidden sm:inline">Edit</span></button>
       </div>
       <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><div className="overflow-x-auto"><table className="w-full min-w-[680px] table-fixed text-left text-xs">
-        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
+        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th>{sortHeader("activeUsers", "Total Users")}{sortHeader("eventCount", "Event Count")}<th className="w-1/4 px-4 py-3.5 text-right font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
-          const cell = "heat-cell w-1/4 px-4 py-3 text-center text-sm tabular-nums";
+          const cell = "heat-cell w-1/4 px-4 py-3 text-right text-sm tabular-nums";
           const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
             <td className="w-1/4 px-4 py-3 text-left"><EventName name={event.eventName} /></td>
-            <td className={`${cell} font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}>{event.activeUsers.toLocaleString()}</td>
+            <td className={`${cell} relative font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}><span className="num-bar" style={{ width: `${Math.max(2, (event.activeUsers / maxUsers) * 100)}%`, ["--d" as string]: `${i * 45}ms` }} aria-hidden="true" /><span className="relative">{event.activeUsers.toLocaleString()}</span></td>
             <td className={`${cell} font-medium`} style={heat(event.eventCount, maxCount, "139,92,246")}>{event.eventCount.toLocaleString()}</td>
             <td className={`${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss font-bold">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain font-bold">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>
           </tr>;
@@ -458,7 +468,10 @@ export function FunnelsPage(props: Props) {
   useEffect(() => { void loadFeatures().catch(() => undefined); }, [loadFeatures]);
   useRegisterRefresh(loadFeatures, [loadFeatures]);
   useEffect(() => {
-    if (editorOpen) document.getElementById("funnel-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!editorOpen) return;
+    const esc = (event: KeyboardEvent) => { if (event.key === "Escape") closeEditorRef.current(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
   }, [editorOpen]);
 
   useEffect(() => {
@@ -482,11 +495,13 @@ export function FunnelsPage(props: Props) {
     return { app: selectedApp, allRows, rows: allRows.filter((row) => filteredFeatures.some((match) => match.feature.id === row.feature.id)) };
   }).filter((group) => group.rows.length > 0), [apps, features, filteredFeatures]);
 
+  const closeEditorRef = useRef<() => void>(() => undefined);
   const closeEditor = () => {
     setEditorOpen(false);
     setEditing(""); setName(""); setEventText(""); setKnownEvents(null); setValidated(false);
     const next = new URLSearchParams(searchParams); next.delete("edit"); setSearchParams(next, { replace: true });
   };
+  closeEditorRef.current = closeEditor;
   const openCreateEditor = () => { closeEditor(); setError(""); setEditorOpen(true); };
   const validateEvents = async () => {
     if (!appId || !app?.ga4PropertyId) { setError("Select an app with a GA4 Property ID to validate events."); return; }
@@ -569,7 +584,8 @@ export function FunnelsPage(props: Props) {
     <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}>
       <PageTitle title="Funnels" action={<button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl" onClick={openCreateEditor}><Plus size={16} /> Create Funnel</button>} />
       {error && <div className="mb-4 animate-rise"><Alert>{error}<button className="ml-auto" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></Alert></div>}
-      {editorOpen && <div id="funnel-editor" className="mt-6 animate-rise">
+      {editorOpen && <div className="fixed inset-0 z-[60] bg-slate-950/40" aria-hidden="true" onMouseDown={closeEditor} />}
+      {editorOpen && <div id="funnel-editor" role="dialog" aria-modal="true" aria-label={editing ? "Edit funnel" : "Create funnel"} className="fixed inset-y-0 right-0 z-[65] w-full max-w-2xl overflow-y-auto bg-app p-3 shadow-2xl animate-rise sm:p-4">
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
             <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Workflow size={16} /></span><h2 className="text-base font-semibold text-primary">{editing ? "Edit Funnel" : "Create a Funnel"}</h2></div><p className="mt-1 text-xs text-secondary">Choose an app, name your funnel, and add GA4 events in the order users should complete them.</p></div>
@@ -657,7 +673,24 @@ export function FunnelsPage(props: Props) {
   );
 }
 function ConfirmDialog({ title, description, onCancel, onConfirm }: { title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
-  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><Card className="w-full max-w-md p-5"><h2 className="text-base font-semibold text-primary">{title}</h2><p className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button className="button-secondary" onClick={onCancel}>Cancel</button><button className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />Delete</button></div></Card></div>;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    cancelRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCancel();
+      if (event.key === "Tab") {
+        // Trap focus between the two actions
+        const first = cancelRef.current, last = confirmRef.current;
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
+  }, [onCancel]);
+  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="w-full max-w-md"><Card className="anim-pop p-5"><h2 id="confirm-title" className="text-base font-semibold text-primary">{title}</h2><p id="confirm-desc" className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button ref={cancelRef} className="button-secondary" onClick={onCancel}>Cancel</button><button ref={confirmRef} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />Delete</button></div></Card></div></div>;
 }
 
 const appSchema = z.object({
