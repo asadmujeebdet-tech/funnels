@@ -99,7 +99,7 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
     <div ref={root} className="relative">
       <button type="button" className="field filter-btn flex h-[42px] w-full items-center gap-2 !py-0 text-left" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
         <CalendarDays size={15} className="shrink-0 text-indigo-500" />
-        <span className="truncate text-sm text-primary">{activePreset ? <><span className="font-semibold">{activePreset}</span><span className="text-secondary"> · {fmt(start)} – {fmt(end)}</span></> : `${fmt(start)} – ${fmt(end)}`}</span>
+        <span className="truncate text-sm text-primary" title={`${fmt(start)} – ${fmt(end)}`}>{activePreset ? <><span className="font-semibold">{activePreset}</span><span className="hidden text-secondary xl:inline"> · {fmt(start)} – {fmt(end)}</span></> : `${fmt(start)} – ${fmt(end)}`}</span>
       </button>
       {open && (
         <div role="dialog" aria-label="Choose date range" className="anim-pop fixed inset-x-3 top-24 z-50 flex max-h-[80vh] flex-col overflow-y-auto rounded-xl border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-none sm:flex-row sm:overflow-visible">
