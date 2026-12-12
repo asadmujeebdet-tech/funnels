@@ -21,8 +21,9 @@ export class MemoryCache {
     return Boolean(this.redisUrl && this.redisToken);
   }
 
-  private async command<T>(...args: Array<string | number>): Promise<T | null> {
-    if (!this.redisEnabled) return null;
+  /** `ok` is false when Redis is unreachable, so callers can tell a miss (ok, null) from an outage. */
+  private async command<T>(...args: Array<string | number>): Promise<{ ok: boolean; result: T | null }> {
+    if (!this.redisEnabled) return { ok: false, result: null };
     try {
       const response = await fetch(this.redisUrl!, {
         method: "POST",
@@ -36,28 +37,31 @@ export class MemoryCache {
       if (!response.ok) throw new Error(`Upstash returned HTTP ${response.status}`);
       const payload = await response.json() as { result?: T; error?: string };
       if (payload.error) throw new Error(payload.error);
-      return payload.result ?? null;
+      return { ok: true, result: payload.result ?? null };
     } catch (error) {
       if (!this.redisWarningShown) {
         console.warn("Upstash Redis unavailable; using in-memory cache fallback.", error);
         this.redisWarningShown = true;
       }
-      return null;
+      return { ok: false, result: null };
     }
   }
 
   async get<T>(key: string): Promise<T | undefined> {
     if (this.redisEnabled) {
-      const result = await this.command<string>("GET", key);
-      if (result !== null) {
+      const { ok, result } = await this.command<string>("GET", key);
+      if (ok) {
+        // Redis is the shared source of truth: a miss here means "refetch", never "use this
+        // instance's older local copy", otherwise a refresh on another instance would be ignored.
+        if (result === null) return undefined;
         try {
-          const value = JSON.parse(result) as T;
-          return value;
+          return JSON.parse(result) as T;
         } catch {
-          // Ignore malformed/stale cache entries and rebuild from GA4.
+          return undefined; // malformed entry: rebuild from GA4
         }
       }
     }
+    // Redis not configured or unreachable: per-instance memory fallback.
     return this.getMemory<T>(key);
   }
 
@@ -76,8 +80,8 @@ export class MemoryCache {
 
     let cursor = "0";
     do {
-      const result = await this.command<[string, string[]]>("SCAN", cursor, "MATCH", `${prefix}*`, "COUNT", 100);
-      if (!result) return;
+      const { ok, result } = await this.command<[string, string[]]>("SCAN", cursor, "MATCH", `${prefix}*`, "COUNT", 100);
+      if (!ok || !result) return;
       cursor = result[0];
       const keys = result[1] ?? [];
       if (keys.length) await this.command("DEL", ...keys);

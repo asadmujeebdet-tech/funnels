@@ -3,6 +3,7 @@ import { OAuth2Client, JWT } from "google-auth-library";
 import { config } from "../../config/env";
 import { prisma } from "../../config/prisma";
 import { decryptGoogleToken } from "../../security/token-crypto";
+import { throttleClient } from "./limiter";
 
 let serviceAccountClient: JWT | null = null;
 
@@ -58,10 +59,10 @@ async function getGoogleAuthClient(): Promise<OAuth2Client | JWT> {
 
 /** All visitors use the company's shared, read-only GA4 Google account. */
 export async function getAnalyticsClient(_profileId?: string): Promise<BetaAnalyticsDataClient> {
-  return new BetaAnalyticsDataClient({ authClient: await getGoogleAuthClient() });
+  return throttleClient(new BetaAnalyticsDataClient({ authClient: await getGoogleAuthClient() }), ["runReport"]);
 }
 
 /** The funnel report lives in the v1alpha Data API. */
 export async function getFunnelClient(_profileId?: string): Promise<v1alpha.AlphaAnalyticsDataClient> {
-  return new v1alpha.AlphaAnalyticsDataClient({ authClient: await getGoogleAuthClient() });
+  return throttleClient(new v1alpha.AlphaAnalyticsDataClient({ authClient: await getGoogleAuthClient() }), ["runFunnelReport", "runReport"]);
 }
