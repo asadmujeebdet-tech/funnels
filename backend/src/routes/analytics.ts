@@ -77,7 +77,7 @@ analyticsRouter.post("/apps/:appId/ga4/refresh", async (req, res, next) => {
       `funnel-v2:${propertyId}:`,
       `overview-metrics:v2:${propertyId}:`,
       `campaigns:${propertyId}:`,
-    ]) memoryCache.deletePrefix(prefix);
+    ]) await memoryCache.deletePrefix(prefix);
     res.json({ refreshed: true });
   } catch (error) {
     next(error);
