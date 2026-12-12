@@ -52,7 +52,6 @@ export class MemoryCache {
       if (result !== null) {
         try {
           const value = JSON.parse(result) as T;
-          this.setMemory(key, value, 900);
           return value;
         } catch {
           // Ignore malformed/stale cache entries and rebuild from GA4.
