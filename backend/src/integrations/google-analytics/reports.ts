@@ -45,7 +45,7 @@ export async function discoverEvents(
   appVersion?: string,
 ): Promise<string[]> {
   const cacheKey = `events:${propertyId}:${startDate}:${endDate}:${appVersion ?? ""}`;
-  const cached = memoryCache.get<string[]>(cacheKey);
+  const cached = await memoryCache.get<string[]>(cacheKey);
   if (cached) {
     return cached;
   }
@@ -62,7 +62,7 @@ export async function discoverEvents(
   const events = (report.rows ?? [])
     .map((row) => row.dimensionValues?.[0]?.value)
     .filter((name): name is string => Boolean(name));
-  memoryCache.set(cacheKey, events, config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, events, config.GA4_CACHE_TTL);
   return events;
 }
 
@@ -76,7 +76,7 @@ export async function getEventPopulations(
   country?: string,
 ): Promise<Map<string, EventPopulation>> {
   const cacheKey = `populations-v3:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
-  const cached = memoryCache.get<Array<[string, EventPopulation]>>(cacheKey);
+  const cached = await memoryCache.get<Array<[string, EventPopulation]>>(cacheKey);
   if (cached) {
     return new Map(cached);
   }
@@ -102,7 +102,7 @@ export async function getEventPopulations(
       eventCount: Number(row.metricValues?.[1]?.value ?? 0),
     });
   }
-  memoryCache.set(cacheKey, [...populations], config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, [...populations], config.GA4_CACHE_TTL);
   return populations;
 }
 
@@ -126,7 +126,7 @@ export async function getFunnelUsers(
     return null;
   }
   const cacheKey = `funnel-v2:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
-  const cached = memoryCache.get<number[]>(cacheKey);
+  const cached = await memoryCache.get<number[]>(cacheKey);
   if (cached) {
     return cached;
   }
@@ -149,7 +149,7 @@ export async function getFunnelUsers(
     if (users.length !== eventNames.length) {
       return null;
     }
-    memoryCache.set(cacheKey, users, config.GA4_CACHE_TTL);
+    await memoryCache.set(cacheKey, users, config.GA4_CACHE_TTL);
     return users;
   } catch (error) {
     console.error("GA4 funnel report failed; falling back to independent event populations", error);
@@ -192,7 +192,7 @@ export async function getCampaignCosts(
   endDate: string,
 ): Promise<{ campaigns: CampaignReportRow[]; currency: string | null; trend: CampaignTrend[] }> {
   const cacheKey = `campaigns:${propertyId}:${startDate}:${endDate}`;
-  const cached = memoryCache.get<{ campaigns: CampaignReportRow[]; currency: string | null; trend: CampaignTrend[] }>(cacheKey);
+  const cached = await memoryCache.get<{ campaigns: CampaignReportRow[]; currency: string | null; trend: CampaignTrend[] }>(cacheKey);
   if (cached) {
     return cached;
   }
@@ -277,7 +277,7 @@ export async function getCampaignCosts(
     currency: report.metadata?.currencyCode ?? null,
     trend: [...trendByDate.values()].sort((left, right) => left.date.localeCompare(right.date)),
   };
-  memoryCache.set(cacheKey, result, config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, result, config.GA4_CACHE_TTL);
   return result;
 }
 
@@ -322,7 +322,7 @@ export async function getOverviewMetrics(
   };
   const rawMetrics: Record<string, number | null> = {};
   const cacheKey = `overview-metrics:v2:${propertyId}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
-  const cached = memoryCache.get<OverviewMetrics>(cacheKey);
+  const cached = await memoryCache.get<OverviewMetrics>(cacheKey);
   if (cached) {
     return cached;
   }
@@ -375,7 +375,7 @@ export async function getOverviewMetrics(
       ? metrics.userEngagementDuration / sessions
       : null;
 
-  memoryCache.set(cacheKey, metrics, config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, metrics, config.GA4_CACHE_TTL);
   return metrics;
 }
 
