@@ -70,7 +70,7 @@ export class MemoryCache {
   }
 
   async deletePrefix(prefix: string): Promise<void> {
-    for ( (const key of this.entries.keys())) {
+    for (const key of this.entries.keys()) {
       if (key.startsWith(prefix)) this.entries.delete(key);
     }
     if (!this.redisEnabled) return;
