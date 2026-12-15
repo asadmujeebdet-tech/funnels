@@ -107,7 +107,7 @@ export async function getEventPopulations(
   appVersion?: string,
   country?: string,
 ): Promise<Map<string, EventPopulation>> {
-  const cacheKey = `populations-v3:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
+  const cacheKey = `populations-v4:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
   const cached = await memoryCache.get<Array<[string, EventPopulation]>>(cacheKey);
   if (cached) {
     return new Map(cached);
@@ -117,7 +117,8 @@ export async function getEventPopulations(
     property: `properties/${propertyId}`,
     dateRanges: [{ startDate, endDate }],
     dimensions: [{ name: "eventName" }],
-    metrics: [{ name: "activeUsers" }, { name: "eventCount" }],
+    // totalUsers matches the "Total users" column in the GA4 Events report.
+    metrics: [{ name: "totalUsers" }, { name: "eventCount" }],
     dimensionFilter: reportFilters(appVersion, country),
     limit: 10000,
   });

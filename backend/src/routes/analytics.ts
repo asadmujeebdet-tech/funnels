@@ -5,12 +5,11 @@ import { prisma } from "../config/prisma";
 import { requireAuth } from "../middleware/auth";
 import { enforceGaQuota } from "../middleware/ga-quota";
 import { dateRangeSchema } from "../schemas/app";
-import { getAnalyticsClient, getFunnelClient } from "../integrations/google-analytics/client";
+import { getAnalyticsClient } from "../integrations/google-analytics/client";
 import {
   discoverEvents,
   getCampaignCosts,
   getEventPopulations,
-  getFunnelUsers,
   getOverviewChoices,
   getOverviewMetrics,
   getPropertyTimeZone,
@@ -74,7 +73,7 @@ analyticsRouter.post("/apps/:appId/ga4/refresh", async (req, res, next) => {
     const propertyId = app.ga4PropertyId;
     for (const prefix of [
       `events:${propertyId}:`,
-      `populations-v3:${propertyId}:`,
+      `populations-v4:${propertyId}:`,
       `funnel-v2:${propertyId}:`,
       `overview-metrics:v2:${propertyId}:`,
       `campaigns:${propertyId}:`,
@@ -178,22 +177,12 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
     const eventNames = [...new Set(features.flatMap((feature) => feature.events.map((event) => event.eventName)))];
-    const funnelClient = await getFunnelClient(req.profileId!);
-    const [metrics, choices, populations, funnelUsers] = await Promise.all([
+    const [metrics, choices, populations] = await Promise.all([
       getOverviewMetrics(client, app.ga4PropertyId, range.startDate, range.endDate, range.appVersion, range.country),
       getOverviewChoices(client, app.ga4PropertyId, range.startDate, range.endDate),
       eventNames.length
         ? getEventPopulations(client, app.ga4PropertyId, eventNames, range.startDate, range.endDate, range.appVersion, range.country)
         : Promise.resolve(new Map()),
-      Promise.all(features.map((feature) => getFunnelUsers(
-        funnelClient,
-        app.ga4PropertyId!,
-        feature.events.map((event) => event.eventName),
-        range.startDate,
-        range.endDate,
-        range.appVersion,
-        range.country,
-      ))),
     ]);
     // Previous period of equal length, for KPI comparison. Fetched after the main batch to stay within GA4's
     // concurrent-request quota; a failure only removes the comparison indicators.
@@ -205,22 +194,13 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       appVersions: choices.appVersions,
       countries: choices.countries,
       timeZone: choices.timeZone,
-      funnels: features.map((feature, featureIndex) => {
+      funnels: features.map((feature) => {
         const names = feature.events.map((event) => event.eventName);
-        const users = funnelUsers[featureIndex];
-        // Sequential funnel users when available, otherwise independent per-event users.
-        const featurePopulations = users
-          ? new Map(names.map((name, index) => [name, {
-            eventName: name,
-            activeUsers: users[index] ?? 0,
-            eventCount: populations.get(name)?.eventCount ?? 0,
-          }]))
-          : populations;
         return {
         id: feature.id,
         name: feature.name,
-        method: users ? "sequential" : "independent",
-        events: buildJourney(names, featurePopulations)
+        method: "independent",
+        events: buildJourney(names, populations)
           .map(({ eventName, activeUsers, eventCount, dropPercentage }) => ({
             eventName,
             activeUsers,
