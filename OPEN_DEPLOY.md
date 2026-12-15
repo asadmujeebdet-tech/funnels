@@ -28,6 +28,10 @@ FRONTEND_URL=https://funnels-6ncp.onrender.com
 BACKEND_URL=https://funnels-6ncp.onrender.com
 SYNC_ENABLED=false
 SYNC_TIMEZONE=Asia/Karachi
+# Optional cache lifetimes in seconds. Ranges that include the last few days (which GA4 is still
+# processing) use the shorter one.
+GA4_CACHE_TTL=900
+GA4_RECENT_CACHE_TTL=300
 ```
 
 Google OAuth (use your existing Google OAuth **Web application** client):

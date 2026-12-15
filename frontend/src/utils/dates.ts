@@ -20,6 +20,33 @@ export function today(): string {
   return localIso(new Date());
 }
 
+/** Calendar arithmetic on YYYY-MM-DD strings. No time zone is involved, so it never shifts the day. */
+export function addDays(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day! + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * Today's calendar date in an IANA time zone (e.g. the GA4 property's reporting time zone).
+ * GA4 resolves every date and "yesterday" in the property's time zone, not the viewer's, so ranges
+ * must be built from this date to line up with GA4. Falls back to the browser's local date.
+ */
+export function todayIn(timeZone?: string | null, now: Date = new Date()): string {
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+      const part = (type: string) => parts.find((item) => item.type === type)?.value;
+      const year = part("year");
+      const month = part("month");
+      const day = part("day");
+      if (year && month && day) return `${year}-${month}-${day}`;
+    } catch {
+      // Unknown or unsupported time zone: fall through to the local date.
+    }
+  }
+  return localIso(now);
+}
+
 export function messageFrom(error: unknown): string {
   const asMessage = (value: unknown): string | null => {
     if (typeof value === "string" && value.trim()) return value;

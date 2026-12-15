@@ -13,6 +13,7 @@ import {
   getFunnelUsers,
   getOverviewChoices,
   getOverviewMetrics,
+  getPropertyTimeZone,
   validateProperty,
 } from "../integrations/google-analytics/reports";
 import { getOwnedApp, listApps } from "../services/apps";
@@ -79,6 +80,23 @@ analyticsRouter.post("/apps/:appId/ga4/refresh", async (req, res, next) => {
       `campaigns:${propertyId}:`,
     ]) await memoryCache.deletePrefix(prefix);
     res.json({ refreshed: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// The GA4 property's reporting time zone. The dashboard builds its default date range and "today" from it,
+// because GA4 resolves dates in this zone rather than in the viewer's.
+analyticsRouter.get("/apps/:appId/ga4/timezone", async (req, res, next) => {
+  try {
+    const app = await getOwnedApp(req.params.appId, req.profileId!);
+    if (!app.ga4PropertyId) {
+      res.status(400).json({ error: "Validate a GA4 property ID first" });
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    const client = await getAnalyticsClient(req.profileId!);
+    res.json({ timeZone: await getPropertyTimeZone(client, app.ga4PropertyId) });
   } catch (error) {
     next(error);
   }

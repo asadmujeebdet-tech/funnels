@@ -8,7 +8,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "test": "tsx --test src/analytics/journey.test.ts src/analytics/campaign-aggregation.test.ts src/schemas/app.test.ts src/cache/memory-cache.test.ts src/integrations/google-analytics/limiter.test.ts"
+    "test": "tsx --test src/analytics/journey.test.ts src/analytics/campaign-aggregation.test.ts src/schemas/app.test.ts src/cache/memory-cache.test.ts src/utils/dates.test.ts src/integrations/google-analytics/limiter.test.ts"
   },
   "dependencies": {
     "@google-analytics/data": "^5.2.0",

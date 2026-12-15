@@ -46,7 +46,8 @@ import { z } from "zod";
 import { AppShell } from "../components/AppShell";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { services, type ApplicationInput } from "../services/api";
-import { daysAgo, messageFrom, today } from "../utils/dates";
+import { addDays, daysAgo, messageFrom, today, todayIn } from "../utils/dates";
+import { withAdjacentDrop } from "../utils/funnel";
 import { useRegisterRefresh, useWorkspace } from "../state/WorkspaceContext";
 import type { Application, Feature, OverviewData, OverviewMetrics, Profile } from "../types";
 
@@ -219,8 +220,9 @@ export function OverviewPage(props: Props) {
   const [versionSearch, setVersionSearch] = useState("");
   const [country, setCountry] = useState("");
   const eventSearch = "";
-  const [startDate, setStartDate] = useState(daysAgo(7));
-  const [endDate, setEndDate] = useState(daysAgo(1));
+  // null means "default range"; it follows the GA4 property's calendar rather than a stored date.
+  const [range, setRange] = useState<{ start: string; end: string } | null>(null);
+  const [timeZoneState, setTimeZoneState] = useState<{ key: string; timeZone: string | null }>({ key: "", timeZone: null });
   const [data, setData] = useState<OverviewData | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -243,6 +245,25 @@ export function OverviewPage(props: Props) {
   const requestSequence = useRef(0);
   const navigate = useNavigate();
   const app = apps.find((item) => item.id === appId);
+  // GA4 resolves dates (and "yesterday") in the property's reporting time zone, not the browser's. Look it up
+  // first so the default range and the date picker's "today" match GA4 exactly instead of drifting by a day.
+  const timeZoneKey = appId && props.googleConnected && app?.ga4PropertyId ? `${appId}:${app.ga4PropertyId}` : "";
+  const timeZoneReady = !timeZoneKey || timeZoneState.key === timeZoneKey;
+  const propertyTimeZone = timeZoneState.key === timeZoneKey ? timeZoneState.timeZone : null;
+  useEffect(() => {
+    if (!timeZoneKey) return;
+    let active = true;
+    services.ga4TimeZone(appId)
+      .then(({ timeZone }) => { if (active) setTimeZoneState({ key: timeZoneKey, timeZone }); })
+      // Not fatal: fall back to the browser's calendar so the dashboard still loads.
+      .catch(() => { if (active) setTimeZoneState({ key: timeZoneKey, timeZone: null }); });
+    return () => { active = false; };
+  }, [appId, timeZoneKey]);
+  const anchorToday = todayIn(propertyTimeZone);
+  const defaultStart = addDays(anchorToday, -7);
+  const defaultEnd = addDays(anchorToday, -1);
+  const startDate = range?.start ?? defaultStart;
+  const endDate = range?.end ?? defaultEnd;
   const [playMetadata, setPlayMetadata] = useState<{ latestVersion: string | null; lastUpdated: string | null }>({ latestVersion: null, lastUpdated: null });
   useEffect(() => {
     let active = true;
@@ -282,6 +303,8 @@ export function OverviewPage(props: Props) {
       return;
     }
     setLoading(true);
+    // Hold the request until the GA4 time zone is known; this callback re-runs once it is.
+    if (!timeZoneReady) return;
     try {
       if (notifyErrors) await services.refreshAnalytics(appId);
       const response = await services.overview(appId, startDate, endDate, version, country);
@@ -295,16 +318,17 @@ export function OverviewPage(props: Props) {
       setError(message);
       if (notifyErrors) throw loadError;
     } finally { if (requestId === requestSequence.current) setLoading(false); }
-  }, [appId, app?.ga4PropertyId, props.googleConnected, startDate, endDate, version, country]);
+  }, [appId, app?.ga4PropertyId, props.googleConnected, timeZoneReady, startDate, endDate, version, country]);
   useRegisterRefresh(() => loadAnalytics(true), [loadAnalytics]);
   useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
 
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
-  const defaultRange = startDate === daysAgo(7) && endDate === daysAgo(1);
+  const defaultRange = startDate === defaultStart && endDate === defaultEnd;
   const activeFilterCount = (version ? 1 : 0) + (defaultRange ? 0 : 1);
   const filtersChanged = activeFilterCount > 0;
-  const resetFilters = () => { setVersion(""); setStartDate(daysAgo(7)); setEndDate(daysAgo(1)); };
+  const resetFilters = () => { setVersion(""); setRange(null); };
+  const reportingTimeZone = propertyTimeZone ?? data?.timeZone ?? null;
   const topUsers = (funnel: OverviewData["funnels"][number]) => Math.max(0, ...funnel.events.map((event) => event.activeUsers));
   // Asc/Desc reorder the funnel tables themselves by their top total-users value; Default keeps stored order.
   const orderedFunnels = [...(data?.funnels ?? [])];
@@ -357,7 +381,7 @@ export function OverviewPage(props: Props) {
             </div>
             <div className="w-full min-w-0 sm:col-span-2 md:col-span-1">
               <label className="label">Date range</label>
-              <DateRangePicker start={startDate} end={endDate} max={today()} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
+              <DateRangePicker start={startDate} end={endDate} max={anchorToday} onChange={(from, to) => setRange({ start: from, end: to })} />
             </div>
           </div></div>
           {loading && <div className="filter-progress" role="status" aria-label="Applying filters"><span /></div>}
@@ -368,7 +392,7 @@ export function OverviewPage(props: Props) {
           {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} updating={loading} />)}
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-secondary">{new Date(startDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – {new Date(endDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}</p></div>
+          <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-secondary">{new Date(startDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – {new Date(endDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}{reportingTimeZone ? ` · GA4 time zone: ${reportingTimeZone}` : ""}</p></div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <label className="sr-only" htmlFor="funnel-sort">Sort funnel events</label>
             <div className="relative"><ArrowUpDown size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><select id="funnel-sort" value={sortMode} onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")} className="field h-[38px] cursor-pointer !py-0 !pl-9 !pr-8 !text-xs font-semibold" title="Sort events by total users">
@@ -400,13 +424,8 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
   // Default keeps the stored funnel order; asc/desc sort by total users.
   const sortedRows = sortMode === "default" ? [...rows] : [...rows].sort((a, b) => sortMode === "asc" ? a.activeUsers - b.activeUsers : b.activeUsers - a.activeUsers);
   const previewRows = [...rows].sort((a, b) => b.activeUsers - a.activeUsers).slice(0, 3);
-  // Drop % always compares adjacent steps in the configured funnel order, regardless of display sorting.
-  const dropByEvent = new Map(rows.map((event, index) => {
-    const previous = rows[index - 1];
-    const drop = !previous || previous.activeUsers === 0 ? null : ((previous.activeUsers - event.activeUsers) / previous.activeUsers) * 100;
-    return [event.eventName, drop] as const;
-  }));
-  const displayRows = sortedRows.map((event) => ({ ...event, drop: dropByEvent.get(event.eventName) ?? null }));
+  // Drop % compares each row with the one directly above it, so it follows the active sort (Default / Asc / Desc).
+  const displayRows = withAdjacentDrop(sortedRows);
 
   const maxUsers = Math.max(1, ...displayRows.map((row) => row.activeUsers));
   const maxCount = Math.max(1, ...displayRows.map((row) => row.eventCount));
@@ -417,7 +436,7 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
         <button onClick={onToggle} className="rounded-md p-1.5 text-secondary hover:bg-surface-soft" aria-label={`${expanded ? "Collapse" : "Expand"} ${funnel.name}`} aria-expanded={expanded}>{expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</button>
         {app ? <IconTile app={app} size="sm" /> : <span className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={17} /></span>}
-        <div className="min-w-0 flex-1"><h3 className="flex items-center gap-1.5 truncate text-sm font-semibold text-primary">{funnel.name}<span title="Event populations are reported independently per event. Drop % compares adjacent steps and does not prove users completed events sequentially." className="inline-flex cursor-help text-muted" role="img" aria-label="About event population comparison"><Info size={14} /></span></h3></div>
+        <div className="min-w-0 flex-1"><h3 className="flex items-center gap-1.5 truncate text-sm font-semibold text-primary">{funnel.name}<span title="Drop % compares each event with the row directly above it in the current sort order. Event populations are reported independently, so it does not prove users completed events sequentially." className="inline-flex cursor-help text-muted" role="img" aria-label="About event population comparison"><Info size={14} /></span></h3></div>
         {!expanded && <div className="grid min-w-0 flex-[3] grid-cols-3 items-center gap-x-4 border-l border-line pl-4 max-sm:order-last max-sm:basis-full max-sm:border-l-0 max-sm:border-t max-sm:pl-0 max-sm:pt-3">
           {previewRows[0] ? <>
             <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Top Event</p><div className="truncate text-sm font-semibold text-primary"><EventName name={previewRows[0].eventName} /></div></div>

@@ -29,6 +29,8 @@ const envSchema = z.object({
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
   GA4_CACHE_TTL: z.coerce.number().int().nonnegative().default(900),
+  // Shorter lifetime for ranges that include the last few days, which GA4 is still processing.
+  GA4_RECENT_CACHE_TTL: z.coerce.number().int().nonnegative().default(300),
   GA4_DEFAULT_DISCOVERY_DAYS: z.coerce.number().int().positive().default(90),
   SYNC_ENABLED: z.string().default("false"),
   SYNC_TIMEZONE: z.string().default("Asia/Karachi"),

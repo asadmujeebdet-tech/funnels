@@ -1,7 +1,39 @@
 import type { BetaAnalyticsDataClient, v1alpha } from "@google-analytics/data";
-import { config } from "../../config/env";
 import { memoryCache } from "../../cache/memory-cache";
+import { cacheTtlForRange } from "../../cache/ttl";
 import type { EventPopulation } from "../../analytics/journey";
+import { isValidTimeZone } from "../../utils/dates";
+
+const TIME_ZONE_CACHE_SECONDS = 86_400;
+
+/**
+ * The property's GA4 reporting time zone (IANA name). GA4 interprets every date range in this zone, so
+ * callers use it to decide what "today" and "yesterday" mean. Returns null if it can't be determined.
+ */
+export async function getPropertyTimeZone(client: BetaAnalyticsDataClient, propertyId: string): Promise<string | null> {
+  const cacheKey = `property-timezone:${propertyId}`;
+  const cached = await memoryCache.get<string>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+  try {
+    // Any report carries the time zone in its metadata; this one is the cheapest available.
+    const [report] = await client.runReport({
+      property: `properties/${propertyId}`,
+      dateRanges: [{ startDate: "yesterday", endDate: "yesterday" }],
+      metrics: [{ name: "activeUsers" }],
+      limit: 1,
+    });
+    const timeZone = report.metadata?.timeZone;
+    if (timeZone && isValidTimeZone(timeZone)) {
+      await memoryCache.set(cacheKey, timeZone, TIME_ZONE_CACHE_SECONDS);
+      return timeZone;
+    }
+  } catch (error) {
+    console.warn(`Could not read the GA4 time zone for property ${propertyId}`, error);
+  }
+  return null;
+}
 
 function versionFilter(appVersion?: string) {
   return appVersion ? {
@@ -62,7 +94,7 @@ export async function discoverEvents(
   const events = (report.rows ?? [])
     .map((row) => row.dimensionValues?.[0]?.value)
     .filter((name): name is string => Boolean(name));
-  await memoryCache.set(cacheKey, events, config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, events, cacheTtlForRange(endDate));
   return events;
 }
 
@@ -102,7 +134,7 @@ export async function getEventPopulations(
       eventCount: Number(row.metricValues?.[1]?.value ?? 0),
     });
   }
-  await memoryCache.set(cacheKey, [...populations], config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, [...populations], cacheTtlForRange(endDate));
   return populations;
 }
 
@@ -149,7 +181,7 @@ export async function getFunnelUsers(
     if (users.length !== eventNames.length) {
       return null;
     }
-    await memoryCache.set(cacheKey, users, config.GA4_CACHE_TTL);
+    await memoryCache.set(cacheKey, users, cacheTtlForRange(endDate));
     return users;
   } catch (error) {
     console.error("GA4 funnel report failed; falling back to independent event populations", error);
@@ -277,7 +309,7 @@ export async function getCampaignCosts(
     currency: report.metadata?.currencyCode ?? null,
     trend: [...trendByDate.values()].sort((left, right) => left.date.localeCompare(right.date)),
   };
-  await memoryCache.set(cacheKey, result, config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, result, cacheTtlForRange(endDate));
   return result;
 }
 
@@ -375,7 +407,7 @@ export async function getOverviewMetrics(
       ? metrics.userEngagementDuration / sessions
       : null;
 
-  await memoryCache.set(cacheKey, metrics, config.GA4_CACHE_TTL);
+  await memoryCache.set(cacheKey, metrics, cacheTtlForRange(endDate));
   return metrics;
 }
 

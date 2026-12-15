@@ -1,5 +1,10 @@
+import { config } from "../config/env";
 import { prisma } from "../config/prisma";
 import { getAnalyticsClient } from "../integrations/google-analytics/client";
+import { getPropertyTimeZone } from "../integrations/google-analytics/reports";
+import { addDaysIso, isValidTimeZone, todayInTimeZone } from "../utils/dates";
+
+const SYNC_WINDOW_DAYS = 90;
 
 export async function runHistoricalSync(jobId: string): Promise<void> {
   const job = await prisma.syncJob.findUnique({
@@ -20,11 +25,13 @@ export async function runHistoricalSync(jobId: string): Promise<void> {
 
   try {
     const client = await getAnalyticsClient(job.app.ownerProfileId);
-    const startDate = new Date();
-    startDate.setUTCDate(startDate.getUTCDate() - 90);
-    startDate.setUTCHours(0, 0, 0, 0);
-    const start = startDate.toISOString().slice(0, 10);
-    const end = new Date().toISOString().slice(0, 10);
+    // GA4 resolves date ranges in the property's reporting time zone. Using the server's UTC date here would
+    // miss (or half-include) the property's current day for any property not in UTC.
+    const propertyTimeZone = await getPropertyTimeZone(client, job.app.ga4PropertyId);
+    const timeZone = propertyTimeZone ?? (isValidTimeZone(config.SYNC_TIMEZONE) ? config.SYNC_TIMEZONE : "UTC");
+    const end = todayInTimeZone(timeZone);
+    const start = addDaysIso(end, -SYNC_WINDOW_DAYS);
+    const startDate = new Date(`${start}T00:00:00.000Z`);
     const [report] = await client.runReport({
       property: `properties/${job.app.ga4PropertyId}`,
       dateRanges: [{ startDate: start, endDate: end }],
