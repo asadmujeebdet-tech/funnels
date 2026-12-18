@@ -410,7 +410,6 @@ export function OverviewPage(props: Props) {
   const activeFilterCount = (eventMode === "offline" ? 1 : 0) + (version ? 1 : 0) + (defaultRange ? 0 : 1);
   const filtersChanged = activeFilterCount > 0;
   const resetFilters = () => { setEventMode("online"); setVersion(""); setRange(null); };
-  const reportingTimeZone = propertyTimeZone ?? data?.timeZone ?? null;
   const topUsers = (funnel: OverviewData["funnels"][number]) => Math.max(0, ...funnel.events.map((event) => event.activeUsers));
   // Asc/Desc reorder the funnel tables themselves by their top total-users value; Default keeps stored order.
   const orderedFunnels = [...(data?.funnels ?? [])];
