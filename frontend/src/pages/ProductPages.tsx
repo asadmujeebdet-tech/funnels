@@ -211,6 +211,55 @@ function metricNumber(value: number | null, digits = 0): string {
   return value === null || !Number.isFinite(value) ? "—" : new Intl.NumberFormat(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value);
 }
 
+/** Schedule ordinary overview reads. Manual cache invalidation stays user-initiated. */
+function scheduleOverviewRefresh(
+  reload: () => Promise<void>,
+  intervalMs = 60_000,
+) {
+  let disposed = false;
+  let busy = false;
+  let lastAttempt = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function schedule() {
+    clearTimeout(timer);
+    if (disposed || busy || document.hidden || !navigator.onLine) return;
+    timer = setTimeout(tick, Math.max(0, intervalMs - (Date.now() - lastAttempt)));
+  }
+
+  async function tick() {
+    if (disposed || busy || document.hidden || !navigator.onLine) return;
+    busy = true;
+    try {
+      await reload();
+    } catch (error) {
+      console.warn("Overview refresh failed", error);
+    } finally {
+      busy = false;
+      lastAttempt = Date.now();
+      schedule();
+    }
+  }
+
+  document.addEventListener("visibilitychange", schedule);
+  window.addEventListener("focus", schedule);
+  window.addEventListener("online", schedule);
+  window.addEventListener("offline", schedule);
+  schedule();
+  return () => {
+    disposed = true;
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", schedule);
+    window.removeEventListener("focus", schedule);
+    window.removeEventListener("online", schedule);
+    window.removeEventListener("offline", schedule);
+  };
+}
+
+type OverviewSnapshot = OverviewData & {
+  freshness?: Record<string, { fetchedAt: string; cacheHit: boolean }>;
+};
+
 export function OverviewPage(props: Props) {
   const { apps, loading: appsLoading, error: appsError } = useApplications();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -223,7 +272,8 @@ export function OverviewPage(props: Props) {
   // null means "default range"; it follows the GA4 property's calendar rather than a stored date.
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [timeZoneState, setTimeZoneState] = useState<{ key: string; timeZone: string | null }>({ key: "", timeZone: null });
-  const [data, setData] = useState<OverviewData | null>(null);
+  const [data, setData] = useState<OverviewSnapshot | null>(null);
+  const inFlight = useRef(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -294,7 +344,8 @@ export function OverviewPage(props: Props) {
     setSearchParams(params, { replace: true });
   }, [appId, searchParams, setSearchParams]);
 
-  const loadAnalytics = useCallback(async (notifyErrors = false) => {
+  const loadAnalytics = useCallback(async (notifyErrors = false, background = false) => {
+    if (background && inFlight.current) return;
     const requestId = ++requestSequence.current;
     if (!appId || !props.googleConnected || !app?.ga4PropertyId) {
       setData(null);
@@ -302,12 +353,15 @@ export function OverviewPage(props: Props) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!background) setLoading(true);
     // Hold the request until the GA4 time zone is known; this callback re-runs once it is.
-    if (!timeZoneReady) return;
+    if (!timeZoneReady) {
+      if (notifyErrors) throw new Error("Waiting for the GA4 time zone.");
+      return;
+    }
+    inFlight.current = true;
     try {
-      if (notifyErrors) await services.refreshAnalytics(appId);
-      const response = await services.overview(appId, startDate, endDate, version, country);
+      const response = await services.overview(appId, startDate, endDate, version, country, notifyErrors);
       if (requestId !== requestSequence.current) return;
       setData(response);
       setDataVersion((v) => v + 1);
@@ -317,10 +371,24 @@ export function OverviewPage(props: Props) {
       const message = messageFrom(loadError);
       setError(message);
       if (notifyErrors) throw loadError;
-    } finally { if (requestId === requestSequence.current) setLoading(false); }
+    } finally {
+      if (requestId === requestSequence.current) {
+        inFlight.current = false;
+        setLoading(false);
+      }
+    }
   }, [appId, app?.ga4PropertyId, props.googleConnected, timeZoneReady, startDate, endDate, version, country]);
   useRegisterRefresh(() => loadAnalytics(true), [loadAnalytics]);
-  useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
+  useEffect(() => {
+    setData(null);
+    setError("");
+    void loadAnalytics();
+    return () => { requestSequence.current++; inFlight.current = false; };
+  }, [loadAnalytics]);
+  useEffect(() => {
+    if (!timeZoneReady || !app?.ga4PropertyId || !props.googleConnected || endDate < addDays(anchorToday, -3)) return;
+    return scheduleOverviewRefresh(() => loadAnalytics(false, true));
+  }, [loadAnalytics, timeZoneReady, app?.ga4PropertyId, props.googleConnected, endDate, anchorToday]);
 
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
@@ -392,7 +460,13 @@ export function OverviewPage(props: Props) {
           {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} updating={loading} />)}
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-lg font-semibold text-primary">User Journey</h2><p className="mt-0.5 text-xs text-secondary">{new Date(startDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – {new Date(endDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}{reportingTimeZone ? ` · GA4 time zone: ${reportingTimeZone}` : ""}</p></div>
+          <div><h2 className="text-lg font-semibold text-primary">User Journey</h2>
+          {data?.freshness && <p className="text-xs text-secondary">
+            {Object.entries(data.freshness).map(([key, info]) =>
+              <span key={key} className="mr-3">{key === "events" ? "Events" : "KPIs"} fetched {new Date(info.fetchedAt).toLocaleString()} local{info.cacheHit ? " (cached)" : ""}</span>)}
+          </p>}
+          {endDate === anchorToday && <p className="text-xs text-secondary">Today’s GA4 data is still processing.</p>}
+          <p className="mt-0.5 text-xs text-secondary">{new Date(startDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – {new Date(endDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}{reportingTimeZone ? ` · GA4 time zone: ${reportingTimeZone}` : ""}</p></div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <label className="sr-only" htmlFor="funnel-sort">Sort funnel events</label>
             <div className="relative"><ArrowUpDown size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><select id="funnel-sort" value={sortMode} onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")} className="field h-[38px] cursor-pointer !py-0 !pl-9 !pr-8 !text-xs font-semibold" title="Sort events by total users">

@@ -73,9 +73,10 @@ analyticsRouter.post("/apps/:appId/ga4/refresh", async (req, res, next) => {
     const propertyId = app.ga4PropertyId;
     for (const prefix of [
       `events:${propertyId}:`,
-      `populations-v4:${propertyId}:`,
+      `populations-v5:${propertyId}:`,
       `funnel-v2:${propertyId}:`,
-      `overview-metrics:v2:${propertyId}:`,
+      `overview-metrics:v3:${propertyId}:`,
+      `choices:v1:${propertyId}:`,
       `campaigns:${propertyId}:`,
     ]) await memoryCache.deletePrefix(prefix);
     res.json({ refreshed: true });
@@ -177,20 +178,27 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
     const eventNames = [...new Set(features.flatMap((feature) => feature.events.map((event) => event.eventName)))];
+    const fresh = req.query.fresh === "1";
+    const freshness: Record<string, { fetchedAt: string; cacheHit: boolean }> = {};
+    const track = (part: string) => ({
+      fresh,
+      onRead: (info: { fetchedAt: string; cacheHit: boolean }) => { freshness[part] = info; },
+    });
     const [metrics, choices, populations] = await Promise.all([
-      getOverviewMetrics(client, app.ga4PropertyId, range.startDate, range.endDate, range.appVersion, range.country),
-      getOverviewChoices(client, app.ga4PropertyId, range.startDate, range.endDate),
+      getOverviewMetrics(client, app.ga4PropertyId, range.startDate, range.endDate, range.appVersion, range.country, track("metrics")),
+      getOverviewChoices(client, app.ga4PropertyId, range.startDate, range.endDate, { fresh }),
       eventNames.length
-        ? getEventPopulations(client, app.ga4PropertyId, eventNames, range.startDate, range.endDate, range.appVersion, range.country)
+        ? getEventPopulations(client, app.ga4PropertyId, eventNames, range.startDate, range.endDate, range.appVersion, range.country, track("events"))
         : Promise.resolve(new Map()),
     ]);
     // Previous period of equal length, for KPI comparison. Fetched after the main batch to stay within GA4's
     // concurrent-request quota; a failure only removes the comparison indicators.
     const previousRange = previousPeriod(range.startDate, range.endDate);
-    const previousMetrics = await getOverviewMetrics(client, app.ga4PropertyId, previousRange.startDate, previousRange.endDate, range.appVersion, range.country).catch(() => null);
+    const previousMetrics = await getOverviewMetrics(client, app.ga4PropertyId, previousRange.startDate, previousRange.endDate, range.appVersion, range.country, { fresh }).catch(() => null);
     res.json({
       metrics,
       previousMetrics,
+      freshness,
       appVersions: choices.appVersions,
       countries: choices.countries,
       timeZone: choices.timeZone,
@@ -203,6 +211,7 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
         events: buildJourney(names, populations)
           .map(({ eventName, activeUsers, eventCount, dropPercentage }) => ({
             eventName,
+            totalUsers: activeUsers,
             activeUsers,
             eventCount,
             dropPercentage,
@@ -239,6 +248,7 @@ analyticsRouter.get("/apps/:appId/features/:featureId/journey", async (req, res,
       range.startDate,
       range.endDate,
       range.appVersion,
+      range.country,
     );
     res.json({
       feature: { id: feature.id, name: feature.name },
@@ -246,7 +256,7 @@ analyticsRouter.get("/apps/:appId/features/:featureId/journey", async (req, res,
       endDate: range.endDate,
       appVersion: range.appVersion ?? null,
       comparisonType: "aggregated_event_populations",
-      events: buildJourney(feature.events.map((event) => event.eventName), populations),
+      events: buildJourney(feature.events.map((event) => event.eventName), populations).map(point => ({ ...point, totalUsers: point.activeUsers })),
     });
   } catch (error) {
     next(error);
@@ -261,10 +271,8 @@ analyticsRouter.post("/apps/:appId/sync", async (req, res, next) => {
       return;
     }
     const job = await prisma.syncJob.create({ data: { appsId: app.id } });
-    void runHistoricalSync(job.id).catch((error: unknown) => {
-      console.error(`Historical GA4 sync failed for job ${job.id}`, error);
-    });
-    res.status(202).json(job);
+    await runHistoricalSync(job.id);
+    res.json(await prisma.syncJob.findUniqueOrThrow({ where: { id: job.id } }));
   } catch (error) {
     next(error);
   }

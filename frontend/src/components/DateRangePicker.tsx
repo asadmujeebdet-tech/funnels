@@ -11,10 +11,12 @@ const monthLabel = (y: number, m: number) => new Date(y, m, 1).toLocaleDateStrin
 const WEEK = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 type Preset = { label: string; range: (max: string) => [string, string] };
-// Single source of presets. Ranges end yesterday because the current day's GA4 data is incomplete.
+// Completed ranges exclude today. Current-day GA4 data can change.
 const PRESETS: Preset[] = [
+  { label: "Today", range: (max) => [max, max] },
+  { label: "7 days incl. today", range: (max) => [addDays(max, -6), max] },
   { label: "Yesterday", range: (max) => [addDays(max, -1), addDays(max, -1)] },
-  { label: "Last 7 days", range: (max) => [addDays(max, -7), addDays(max, -1)] },
+  { label: "7 completed days", range: (max) => [addDays(max, -7), addDays(max, -1)] },
   { label: "Last 14 days", range: (max) => [addDays(max, -14), addDays(max, -1)] },
   { label: "Last 30 days", range: (max) => [addDays(max, -30), addDays(max, -1)] },
   { label: "Last 90 days", range: (max) => [addDays(max, -90), addDays(max, -1)] },

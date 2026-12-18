@@ -11,7 +11,7 @@ const PIN_KEY = "journey-analytics-sidebar-pinned";
 function timeAgo(date: Date | null, now: number) {
   if (!date) return "";
   const minutes = Math.floor((now - date.getTime()) / 60000);
-  return minutes < 1 ? "Synced just now" : minutes < 60 ? `Synced ${minutes} min ago` : `Synced ${Math.floor(minutes / 60)} h ago`;
+  return minutes < 1 ? "Refreshed just now" : minutes < 60 ? `Refreshed ${minutes} min ago` : `Refreshed ${Math.floor(minutes / 60)} h ago`;
 }
 
 type Props = PropsWithChildren<{

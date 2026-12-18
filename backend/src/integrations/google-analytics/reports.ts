@@ -98,6 +98,33 @@ export async function discoverEvents(
   return events;
 }
 
+type Snapshot<T> = { data: T; fetchedAt: string };
+type ReadOptions = { fresh?: boolean; onRead?: (info: { fetchedAt: string; cacheHit: boolean }) => void };
+const pending = new Map<string, Promise<Snapshot<unknown>>>();
+
+async function readReport<T>(key: string, ttl: number, options: ReadOptions, fetchData: () => Promise<T>): Promise<T> {
+  if (!options.fresh && ttl > 0) {
+    const saved = await memoryCache.get<Snapshot<T>>(key);
+    if (saved && Date.now() - Date.parse(saved.fetchedAt) < ttl * 1000) {
+      options.onRead?.({ fetchedAt: saved.fetchedAt, cacheHit: true });
+      return saved.data;
+    }
+  }
+  let task = pending.get(key) as Promise<Snapshot<T>> | undefined;
+  if (!task) {
+    task = (async () => {
+      const data = await fetchData();
+      const snapshot = { data, fetchedAt: new Date().toISOString() };
+      if (ttl > 0) await memoryCache.set(key, snapshot, ttl);
+      return snapshot;
+    })().finally(() => pending.delete(key));
+    pending.set(key, task);
+  }
+  const result = await task;
+  options.onRead?.({ fetchedAt: result.fetchedAt, cacheHit: false });
+  return result.data;
+}
+
 export async function getEventPopulations(
   client: BetaAnalyticsDataClient,
   propertyId: string,
@@ -106,37 +133,35 @@ export async function getEventPopulations(
   endDate: string,
   appVersion?: string,
   country?: string,
+  options: ReadOptions = {},
 ): Promise<Map<string, EventPopulation>> {
-  const cacheKey = `populations-v4:${propertyId}:${eventNames.join(",")}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
-  const cached = await memoryCache.get<Array<[string, EventPopulation]>>(cacheKey);
-  if (cached) {
-    return new Map(cached);
-  }
-
-  const [report] = await client.runReport({
-    property: `properties/${propertyId}`,
-    dateRanges: [{ startDate, endDate }],
-    dimensions: [{ name: "eventName" }],
-    // totalUsers matches the "Total users" column in the GA4 Events report.
-    metrics: [{ name: "totalUsers" }, { name: "eventCount" }],
-    dimensionFilter: reportFilters(appVersion, country),
-    limit: 10000,
-  });
-  const populations = new Map<string, EventPopulation>();
-  const requestedEvents = new Set(eventNames);
-  for (const row of report.rows ?? []) {
-    const eventName = row.dimensionValues?.[0]?.value;
-    if (!eventName || !requestedEvents.has(eventName)) {
-      continue;
-    }
-    populations.set(eventName, {
-      eventName,
-      activeUsers: Number(row.metricValues?.[0]?.value ?? 0),
-      eventCount: Number(row.metricValues?.[1]?.value ?? 0),
+  const names = [...new Set(eventNames)].sort();
+  if (!names.length) return new Map();
+  const key = `populations-v5:${propertyId}:${JSON.stringify([names, startDate, endDate, appVersion, country])}`;
+  const result = await readReport(key, cacheTtlForRange(endDate), options, async () => {
+    const filters = reportFilters(appVersion, country);
+    const byName = { filter: { fieldName: "eventName", inListFilter: { values: names, caseSensitive: true } } };
+    const [report] = await client.runReport({
+      property: `properties/${propertyId}`,
+      dateRanges: [{ startDate, endDate }],
+      dimensions: [{ name: "eventName" }],
+      metrics: [{ name: "totalUsers" }, { name: "eventCount" }],
+      dimensionFilter: filters ? { andGroup: { expressions: [filters, byName] } } : byName,
+      limit: 10000,
     });
-  }
-  await memoryCache.set(cacheKey, [...populations], cacheTtlForRange(endDate));
-  return populations;
+    const rows = report.rows ?? [];
+    if ((report.rowCount ?? 0) > rows.length) throw new Error("Incomplete GA4 event report");
+    const entries: [string, EventPopulation][] = [];
+    for (const row of rows) {
+      const eventName = row.dimensionValues?.[0]?.value;
+      if (!eventName) continue;
+      // Legacy journey consumers use activeUsers for the per-event Total users column.
+      entries.push([eventName, { eventName, activeUsers: Number(row.metricValues?.[0]?.value ?? 0),
+        eventCount: Number(row.metricValues?.[1]?.value ?? 0) }]);
+    }
+    return entries;
+  });
+  return new Map(result);
 }
 
 const MAX_FUNNEL_STEPS = 10;
@@ -332,84 +357,76 @@ export async function getOverviewMetrics(
   endDate: string,
   appVersion?: string,
   country?: string,
+  options: ReadOptions = {},
 ): Promise<OverviewMetrics> {
-  const metricNames = [
-    "activeUsers",
-    "newUsers",
-    "crashAffectedUsers",
-    "engagementRate",
-    "userEngagementDuration",
-    "sessionsPerActiveUser",
-    "engagedSessions",
-    "sessions",
-  ];
-  const metrics: OverviewMetrics = {
-    activeUsers: null,
-    newUsers: null,
-    crashAffectedUsers: null,
-    engagementRate: null,
-    userEngagementDuration: null,
-    sessionsPerActiveUser: null,
-    engagedSessionsPerActiveUser: null,
-    averageEngagementTimePerSession: null,
-  };
-  const rawMetrics: Record<string, number | null> = {};
-  const cacheKey = `overview-metrics:v2:${propertyId}:${startDate}:${endDate}:${appVersion ?? ""}:${country ?? ""}`;
-  const cached = await memoryCache.get<OverviewMetrics>(cacheKey);
-  if (cached) {
-    return cached;
-  }
-  try {
-    const [report] = await client.runReport({
-      property: `properties/${propertyId}`,
-      dateRanges: [{ startDate, endDate }],
-      metrics: metricNames.map((name) => ({ name })),
-      dimensionFilter: reportFilters(appVersion, country),
-    });
-    metricNames.forEach((name, index) => {
-      rawMetrics[name] = metricNumber(report.rows?.[0]?.metricValues?.[index]?.value);
-    });
-  } catch {
-    // Some properties do not expose mobile-app-only metrics. Query each metric separately
-    // so an unsupported metric does not hide the rest of the available overview.
-    const results = await Promise.all(metricNames.map(async (name) => {
-      try {
-        const [report] = await client.runReport({
-          property: `properties/${propertyId}`,
-          dateRanges: [{ startDate, endDate }],
-          metrics: [{ name }],
-          dimensionFilter: reportFilters(appVersion, country),
-        });
-        return metricNumber(report.rows?.[0]?.metricValues?.[0]?.value);
-      } catch {
-        return null;
-      }
-    }));
-    metricNames.forEach((name, index) => {
-      rawMetrics[name] = results[index];
-    });
-  }
+  const key = `overview-metrics:v3:${propertyId}:${JSON.stringify([startDate, endDate, appVersion, country])}`;
+  return readReport(key, cacheTtlForRange(endDate), options, async () => {
+    const metricNames = [
+      "activeUsers",
+      "newUsers",
+      "crashAffectedUsers",
+      "engagementRate",
+      "userEngagementDuration",
+      "sessionsPerActiveUser",
+      "engagedSessions",
+      "sessions",
+    ];
+    const metrics: OverviewMetrics = {
+      activeUsers: null,
+      newUsers: null,
+      crashAffectedUsers: null,
+      engagementRate: null,
+      userEngagementDuration: null,
+      sessionsPerActiveUser: null,
+      engagedSessionsPerActiveUser: null,
+      averageEngagementTimePerSession: null,
+    };
+    const rawMetrics: Record<string, number | null> = {};
+    try {
+      const [report] = await client.runReport({
+        property: `properties/${propertyId}`,
+        dateRanges: [{ startDate, endDate }],
+        metrics: metricNames.map((name) => ({ name })),
+        dimensionFilter: reportFilters(appVersion, country),
+      });
+      metricNames.forEach((name, index) => {
+        rawMetrics[name] = metricNumber(report.rows?.[0]?.metricValues?.[index]?.value);
+      });
+    } catch (error) {
+      // Retry only invalid metric combinations, never quota or authentication failures.
+      if ((error as { code?: number } | null)?.code !== 3) throw error;
+      const supported = metricNames.filter(name => name !== "crashAffectedUsers");
+      const [report] = await client.runReport({
+        property: `properties/${propertyId}`,
+        dateRanges: [{ startDate, endDate }],
+        metrics: supported.map(name => ({ name })),
+        dimensionFilter: reportFilters(appVersion, country),
+      });
+      supported.forEach((name, index) => {
+        rawMetrics[name] = metricNumber(report.rows?.[0]?.metricValues?.[index]?.value);
+      });
+    }
 
-  metrics.activeUsers = rawMetrics.activeUsers ?? null;
-  metrics.newUsers = rawMetrics.newUsers ?? null;
-  metrics.crashAffectedUsers = rawMetrics.crashAffectedUsers ?? null;
-  metrics.engagementRate = rawMetrics.engagementRate ?? null;
-  metrics.userEngagementDuration = rawMetrics.userEngagementDuration ?? null;
-  metrics.sessionsPerActiveUser = rawMetrics.sessionsPerActiveUser ?? null;
-  const activeUsers = metrics.activeUsers;
-  const sessions = rawMetrics.sessions;
-  const engagedSessions = rawMetrics.engagedSessions;
-  metrics.engagedSessionsPerActiveUser =
-    activeUsers !== null && activeUsers > 0 && engagedSessions !== null
-      ? engagedSessions / activeUsers
-      : null;
-  metrics.averageEngagementTimePerSession =
-    sessions !== null && sessions > 0 && metrics.userEngagementDuration !== null
-      ? metrics.userEngagementDuration / sessions
-      : null;
+    metrics.activeUsers = rawMetrics.activeUsers ?? null;
+    metrics.newUsers = rawMetrics.newUsers ?? null;
+    metrics.crashAffectedUsers = rawMetrics.crashAffectedUsers ?? null;
+    metrics.engagementRate = rawMetrics.engagementRate ?? null;
+    metrics.userEngagementDuration = rawMetrics.userEngagementDuration ?? null;
+    metrics.sessionsPerActiveUser = rawMetrics.sessionsPerActiveUser ?? null;
+    const activeUsers = metrics.activeUsers;
+    const sessions = rawMetrics.sessions;
+    const engagedSessions = rawMetrics.engagedSessions;
+    metrics.engagedSessionsPerActiveUser =
+      activeUsers !== null && activeUsers > 0 && engagedSessions !== null
+        ? engagedSessions / activeUsers
+        : null;
+    metrics.averageEngagementTimePerSession =
+      sessions !== null && sessions > 0 && metrics.userEngagementDuration !== null
+        ? metrics.userEngagementDuration / sessions
+        : null;
 
-  await memoryCache.set(cacheKey, metrics, cacheTtlForRange(endDate));
-  return metrics;
+    return metrics;
+  });
 }
 
 export async function getOverviewChoices(
@@ -417,31 +434,35 @@ export async function getOverviewChoices(
   propertyId: string,
   startDate: string,
   endDate: string,
+  options: ReadOptions = {},
 ): Promise<{ appVersions: string[]; countries: string[]; timeZone: string | null }> {
-  const [versions, countries] = await Promise.all([
-    client.runReport({
-      property: `properties/${propertyId}`,
-      dateRanges: [{ startDate, endDate }],
-      dimensions: [{ name: "appVersion" }],
-      metrics: [{ name: "activeUsers" }],
-      limit: 10000,
-    }).then(([report]) => report).catch(() => undefined),
-    client.runReport({
-      property: `properties/${propertyId}`,
-      dateRanges: [{ startDate, endDate }],
-      dimensions: [{ name: "country" }],
-      metrics: [{ name: "activeUsers" }],
-      limit: 10000,
-    }).then(([report]) => report).catch(() => undefined),
-  ]);
-  const values = (report: {
-    rows?: Array<{ dimensionValues?: Array<{ value?: string | null }> | null }> | null;
-  } | undefined) => (report?.rows ?? [])
-    .map((row) => row.dimensionValues?.[0]?.value)
-    .filter((value): value is string => Boolean(value));
-  return {
-    appVersions: values(versions),
-    countries: values(countries),
-    timeZone: versions?.metadata?.timeZone ?? countries?.metadata?.timeZone ?? null,
-  };
+  const key = `choices:v1:${propertyId}:${startDate}:${endDate}`;
+  return readReport(key, cacheTtlForRange(endDate), options, async () => {
+    const [versions, countries] = await Promise.all([
+      client.runReport({
+        property: `properties/${propertyId}`,
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [{ name: "appVersion" }],
+        metrics: [{ name: "activeUsers" }],
+        limit: 10000,
+      }).then(([report]) => report).catch(() => undefined),
+      client.runReport({
+        property: `properties/${propertyId}`,
+        dateRanges: [{ startDate, endDate }],
+        dimensions: [{ name: "country" }],
+        metrics: [{ name: "activeUsers" }],
+        limit: 10000,
+      }).then(([report]) => report).catch(() => undefined),
+    ]);
+    const values = (report: {
+      rows?: Array<{ dimensionValues?: Array<{ value?: string | null }> | null }> | null;
+    } | undefined) => (report?.rows ?? [])
+      .map((row) => row.dimensionValues?.[0]?.value)
+      .filter((value): value is string => Boolean(value));
+    return {
+      appVersions: values(versions),
+      countries: values(countries),
+      timeZone: versions?.metadata?.timeZone ?? countries?.metadata?.timeZone ?? null,
+    };
+  });
 }

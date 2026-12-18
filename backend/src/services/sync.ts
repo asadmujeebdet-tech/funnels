@@ -30,32 +30,40 @@ export async function runHistoricalSync(jobId: string): Promise<void> {
     const propertyTimeZone = await getPropertyTimeZone(client, job.app.ga4PropertyId);
     const timeZone = propertyTimeZone ?? (isValidTimeZone(config.SYNC_TIMEZONE) ? config.SYNC_TIMEZONE : "UTC");
     const end = todayInTimeZone(timeZone);
-    const start = addDaysIso(end, -SYNC_WINDOW_DAYS);
+    const start = addDaysIso(end, 1 - SYNC_WINDOW_DAYS);
     const startDate = new Date(`${start}T00:00:00.000Z`);
-    const [report] = await client.runReport({
-      property: `properties/${job.app.ga4PropertyId}`,
-      dateRanges: [{ startDate: start, endDate: end }],
-      dimensions: [{ name: "date" }, { name: "eventName" }, { name: "appVersion" }],
-      metrics: [{ name: "activeUsers" }, { name: "eventCount" }],
-      limit: 100000,
-    });
-
-    const facts = (report.rows ?? []).flatMap((row) => {
-      const dateValue = row.dimensionValues?.[0]?.value;
-      const eventName = row.dimensionValues?.[1]?.value;
-      if (!dateValue || !eventName || !/^\d{8}$/.test(dateValue)) {
-        return [];
+    const facts: Array<{ appsId: string; date: Date; eventName: string; appVersion: string; activeUsers: number; eventCount: number }> = [];
+    const dimensions = ["date", "eventName", "appVersion"];
+    let expected: number | undefined;
+    do {
+      const [report] = await client.runReport({
+        property: `properties/${job.app.ga4PropertyId}`,
+        dateRanges: [{ startDate: start, endDate: end }],
+        dimensions: dimensions.map(name => ({ name })),
+        orderBys: dimensions.map(dimensionName => ({ dimension: { dimensionName } })),
+        metrics: [{ name: "activeUsers" }, { name: "eventCount" }],
+        limit: 25000,
+        offset: facts.length,
+      });
+      const rows = report.rows ?? [];
+      expected ??= report.rowCount ?? 0;
+      if (!rows.length || report.rowCount !== expected || facts.length + rows.length > expected) {
+        throw new Error("Empty or changing GA4 report. Previous history preserved. Retry sync.");
       }
-      const day = new Date(`${dateValue.slice(0, 4)}-${dateValue.slice(4, 6)}-${dateValue.slice(6, 8)}T00:00:00.000Z`);
-      return [{
-        appsId: job.appsId,
-        date: day,
-        eventName,
-        appVersion: row.dimensionValues?.[2]?.value || "(not set)",
-        activeUsers: Number(row.metricValues?.[0]?.value ?? 0),
-        eventCount: Number(row.metricValues?.[1]?.value ?? 0),
-      }];
-    });
+      for (const row of rows) {
+        const dateValue = row.dimensionValues?.[0]?.value;
+        const eventName = row.dimensionValues?.[1]?.value;
+        const activeUsers = Number(row.metricValues?.[0]?.value ?? NaN);
+        const eventCount = Number(row.metricValues?.[1]?.value ?? NaN);
+        if (!dateValue || !eventName || !/^\d{8}$/.test(dateValue) ||
+            !Number.isSafeInteger(activeUsers) || !Number.isSafeInteger(eventCount)) {
+          throw new Error("Invalid GA4 history row. Previous history preserved.");
+        }
+        const day = new Date(`${dateValue.slice(0, 4)}-${dateValue.slice(4, 6)}-${dateValue.slice(6, 8)}T00:00:00.000Z`);
+        facts.push({ appsId: job.appsId, date: day, eventName,
+          appVersion: row.dimensionValues?.[2]?.value || "(not set)", activeUsers, eventCount });
+      }
+    } while (facts.length < expected);
 
     await prisma.$transaction(async (transaction) => {
       await transaction.factGa4EventDaily.deleteMany({
@@ -68,7 +76,7 @@ export async function runHistoricalSync(jobId: string): Promise<void> {
         where: { id: jobId },
         data: { status: "completed", completedAt: new Date() },
       });
-    });
+    }, { timeout: 30000 });
   } catch (error) {
     await prisma.syncJob.update({
       where: { id: jobId },
