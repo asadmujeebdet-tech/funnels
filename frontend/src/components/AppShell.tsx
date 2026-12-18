@@ -1,5 +1,5 @@
 import { KeyRound, Grid2X2, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
-import { useEffect, useRef, useState, type PropsWithChildren } from "react";
+import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
 import { googleAuthUrl } from "../services/api";
@@ -19,6 +19,7 @@ type Props = PropsWithChildren<{
   googleConnected?: boolean;
   playStoreUrl?: string;
   onLogout: () => void;
+  headerCenter?: ReactNode;
 }>;
 
 const nav = [
@@ -37,7 +38,7 @@ function initials(profile: Profile) {
   return (profile.name || profile.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("");
 }
 
-export function AppShell({ profile, googleConnected = false, playStoreUrl, onLogout, children }: Props) {
+export function AppShell({ profile, googleConnected = false, playStoreUrl, onLogout, children, headerCenter }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === "1"; } catch { return false; } });
@@ -101,8 +102,9 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
             
-            <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
+            {!headerCenter && <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>}
           </div>
+          {headerCenter && <div className="flex min-w-0 flex-1 items-center justify-center">{headerCenter}</div>}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {lastSynced && <span className="hidden text-[11px] text-muted lg:inline" aria-live="polite">{timeAgo(lastSynced, now)}</span>}
             {reauthRequired
