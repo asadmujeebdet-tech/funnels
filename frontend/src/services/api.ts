@@ -51,15 +51,15 @@ export const services = {
     (await api.get<{ events: string[] }>(`/apps/${appId}/ga4/events`, {
       params: { startDate, endDate, ...(appVersion ? { appVersion } : {}) },
     })).data.events,
-  journey: async (appId: string, featureId: string, startDate: string, endDate: string, appVersion: string) =>
+  journey: async (appId: string, featureId: string, startDate: string, endDate: string, appVersion: string, eventMode: "online" | "offline" = "online") =>
     (await api.get<Journey>(`/apps/${appId}/features/${featureId}/journey`, {
-      params: { startDate, endDate, ...(appVersion ? { appVersion } : {}) },
+      params: { eventMode, startDate, endDate, ...(appVersion ? { appVersion } : {}) },
     })).data,
   refreshAnalytics: async (appId: string) => (await api.post(`/apps/${appId}/ga4/refresh`)).data,
   ga4TimeZone: async (appId: string) => (await api.get<{ timeZone: string | null }>(`/apps/${appId}/ga4/timezone`)).data,
-  overview: async (appId: string, startDate: string, endDate: string, appVersion: string, country: string, fresh = false) =>
-    (await api.get<OverviewData>(`/apps/${appId}/ga4/overview`, {
-      params: { startDate, endDate, ...(fresh ? { fresh: "1" } : {}), ...(appVersion ? { appVersion } : {}), ...(country ? { country } : {}) },
+  overview: async (appId: string, startDate: string, endDate: string, appVersion: string, country: string, fresh = false, eventMode: "online" | "offline" = "online") =>
+    (await api.get<OverviewData & { eventMode?: "online" | "offline" }>(`/apps/${appId}/ga4/overview`, {
+      params: { eventMode, startDate, endDate, ...(fresh ? { fresh: "1" } : {}), ...(appVersion ? { appVersion } : {}), ...(country ? { country } : {}) },
     })).data,
   campaigns: async (startDate: string, endDate: string, appId = "") =>
     (await api.get<CampaignCostReport>(appId ? `/apps/${appId}/ga4/campaigns` : "/ga4/campaigns", { params: { startDate, endDate } })).data,

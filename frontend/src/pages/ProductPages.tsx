@@ -267,6 +267,7 @@ export function OverviewPage(props: Props) {
   const [version, setVersion] = useState("");
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const [versionSearch, setVersionSearch] = useState("");
+  const [eventMode, setEventMode] = useState<"online" | "offline">("online");
   const [country, setCountry] = useState("");
   const eventSearch = "";
   // null means "default range"; it follows the GA4 property's calendar rather than a stored date.
@@ -361,7 +362,10 @@ export function OverviewPage(props: Props) {
     }
     inFlight.current = true;
     try {
-      const response = await services.overview(appId, startDate, endDate, version, country, notifyErrors);
+      const response = await services.overview(appId, startDate, endDate, version, country, notifyErrors, eventMode);
+      if ((response.eventMode ?? "online") !== eventMode) {
+        throw new Error("The server did not confirm the selected event mode. Check the backend deployment.");
+      }
       if (requestId !== requestSequence.current) return;
       setData(response);
       setDataVersion((v) => v + 1);
@@ -377,7 +381,7 @@ export function OverviewPage(props: Props) {
         setLoading(false);
       }
     }
-  }, [appId, app?.ga4PropertyId, props.googleConnected, timeZoneReady, startDate, endDate, version, country]);
+  }, [appId, app?.ga4PropertyId, props.googleConnected, timeZoneReady, startDate, endDate, version, country, eventMode]);
   useRegisterRefresh(() => loadAnalytics(true), [loadAnalytics]);
   useEffect(() => {
     setData(null);
@@ -393,9 +397,9 @@ export function OverviewPage(props: Props) {
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
   const defaultRange = startDate === defaultStart && endDate === defaultEnd;
-  const activeFilterCount = (version ? 1 : 0) + (defaultRange ? 0 : 1);
+  const activeFilterCount = (eventMode === "offline" ? 1 : 0) + (version ? 1 : 0) + (defaultRange ? 0 : 1);
   const filtersChanged = activeFilterCount > 0;
-  const resetFilters = () => { setVersion(""); setRange(null); };
+  const resetFilters = () => { setEventMode("online"); setVersion(""); setRange(null); };
   const reportingTimeZone = propertyTimeZone ?? data?.timeZone ?? null;
   const topUsers = (funnel: OverviewData["funnels"][number]) => Math.max(0, ...funnel.events.map((event) => event.activeUsers));
   // Asc/Desc reorder the funnel tables themselves by their top total-users value; Default keeps stored order.
@@ -468,6 +472,21 @@ export function OverviewPage(props: Props) {
           {endDate === anchorToday && <p className="text-xs text-secondary">Today’s GA4 data is still processing.</p>}
           <p className="mt-0.5 text-xs text-secondary">{new Date(startDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – {new Date(endDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}{reportingTimeZone ? ` · GA4 time zone: ${reportingTimeZone}` : ""}</p></div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div role="group" aria-label="User Journey event mode" className="inline-flex h-[38px] items-center gap-1 rounded-xl border border-line bg-surface p-1">
+              {(["online", "offline"] as const).map((mode) => (
+                <button key={mode} type="button" aria-pressed={eventMode === mode}
+                  onClick={() => {
+                    if (eventMode === mode) return;
+                    requestSequence.current++;
+                    setData(null);
+                    setLoading(true);
+                    setEventMode(mode);
+                  }}
+                  className={`h-full rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 ${eventMode === mode ? "bg-indigo-600 text-white" : "text-secondary hover:bg-surface-soft"}`}>
+                  {mode === "online" ? "Online" : "Offline"}
+                </button>
+              ))}
+            </div>
             <label className="sr-only" htmlFor="funnel-sort">Sort funnel events</label>
             <div className="relative"><ArrowUpDown size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><select id="funnel-sort" value={sortMode} onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")} className="field h-[38px] cursor-pointer !py-0 !pl-9 !pr-8 !text-xs font-semibold" title="Sort events by total users">
               <option value="default">Default order</option><option value="asc">Total users: Asc</option><option value="desc">Total users: Desc</option>

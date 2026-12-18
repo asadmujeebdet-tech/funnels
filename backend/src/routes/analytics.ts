@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { Router } from "express";
 import { buildJourney } from "../analytics/journey";
 import { aggregateCampaignReports } from "../analytics/campaign-aggregation";
@@ -154,6 +155,15 @@ analyticsRouter.get("/apps/:appId/ga4/campaigns", async (req, res, next) => {
   }
 });
 
+const eventModeSchema = z.enum(["online", "offline"]).default("online");
+
+// Resolve only at query time. Saved feature definitions stay unchanged.
+function journeyNames(events: ReadonlyArray<{ eventName: string }>, mode: z.infer<typeof eventModeSchema>) {
+  return events.map(({ eventName }) =>
+    mode === "offline" && !eventName.endsWith("_off") ? eventName + "_off" : eventName
+  );
+}
+
 function previousPeriod(startDate: string, endDate: string) {
   const toUtc = (value: string) => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
   const fromUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -170,6 +180,7 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       return;
     }
     const range = dateRangeSchema.parse(req.query);
+    const eventMode = eventModeSchema.parse(req.query.eventMode);
     res.set("Cache-Control", "no-store");
     const client = await getAnalyticsClient(req.profileId!);
     const features = await prisma.feature.findMany({
@@ -177,7 +188,7 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       include: { events: { orderBy: { position: "asc" } } },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
-    const eventNames = [...new Set(features.flatMap((feature) => feature.events.map((event) => event.eventName)))];
+    const eventNames = [...new Set(features.flatMap((feature) => journeyNames(feature.events, eventMode)))];
     const fresh = req.query.fresh === "1";
     const freshness: Record<string, { fetchedAt: string; cacheHit: boolean }> = {};
     const track = (part: string) => ({
@@ -197,13 +208,14 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
     const previousMetrics = await getOverviewMetrics(client, app.ga4PropertyId, previousRange.startDate, previousRange.endDate, range.appVersion, range.country, { fresh }).catch(() => null);
     res.json({
       metrics,
+      eventMode,
       previousMetrics,
       freshness,
       appVersions: choices.appVersions,
       countries: choices.countries,
       timeZone: choices.timeZone,
       funnels: features.map((feature) => {
-        const names = feature.events.map((event) => event.eventName);
+        const names = journeyNames(feature.events, eventMode);
         return {
         id: feature.id,
         name: feature.name,
@@ -232,6 +244,7 @@ analyticsRouter.get("/apps/:appId/features/:featureId/journey", async (req, res,
       return;
     }
     const range = dateRangeSchema.parse(req.query);
+    const eventMode = eventModeSchema.parse(req.query.eventMode);
     const feature = await prisma.feature.findFirst({
       where: { id: req.params.featureId, appsId: app.id },
       include: { events: { orderBy: { position: "asc" } } },
@@ -241,10 +254,11 @@ analyticsRouter.get("/apps/:appId/features/:featureId/journey", async (req, res,
       return;
     }
     const client = await getAnalyticsClient(req.profileId!);
+    const names = journeyNames(feature.events, eventMode);
     const populations = await getEventPopulations(
       client,
       app.ga4PropertyId,
-      feature.events.map((event) => event.eventName),
+      names,
       range.startDate,
       range.endDate,
       range.appVersion,
@@ -255,8 +269,9 @@ analyticsRouter.get("/apps/:appId/features/:featureId/journey", async (req, res,
       startDate: range.startDate,
       endDate: range.endDate,
       appVersion: range.appVersion ?? null,
+      eventMode,
       comparisonType: "aggregated_event_populations",
-      events: buildJourney(feature.events.map((event) => event.eventName), populations).map(point => ({ ...point, totalUsers: point.activeUsers })),
+      events: buildJourney(names, populations).map(point => ({ ...point, totalUsers: point.activeUsers })),
     });
   } catch (error) {
     next(error);
