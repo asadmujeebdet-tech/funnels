@@ -6,6 +6,31 @@ import { isValidTimeZone } from "../../utils/dates";
 
 const TIME_ZONE_CACHE_SECONDS = 86_400;
 
+type RunReportRequest = Parameters<BetaAnalyticsDataClient["runReport"]>[0];
+
+async function runReportWithDiagnostics(
+  client: BetaAnalyticsDataClient,
+  reportName: string,
+  request: RunReportRequest,
+) {
+  try {
+    return await client.runReport(request);
+  } catch (error) {
+    const apiError = error as { code?: number; message?: string; details?: string };
+    console.error(`[GA4:${reportName}] runReport failed`, {
+      property: request.property,
+      dateRanges: request.dateRanges,
+      dimensions: request.dimensions?.map(({ name }) => name) ?? [],
+      metrics: request.metrics?.map(({ name }) => name) ?? [],
+      hasDimensionFilter: Boolean(request.dimensionFilter),
+      errorCode: apiError?.code,
+      errorMessage: apiError?.message,
+      errorDetails: apiError?.details,
+    });
+    throw error;
+  }
+}
+
 /**
  * The property's GA4 reporting time zone (IANA name). GA4 interprets every date range in this zone, so
  * callers use it to decide what "today" and "yesterday" mean. Returns null if it can't be determined.
@@ -18,7 +43,7 @@ export async function getPropertyTimeZone(client: BetaAnalyticsDataClient, prope
   }
   try {
     // Any report carries the time zone in its metadata; this one is the cheapest available.
-    const [report] = await client.runReport({
+    const [report] = await runReportWithDiagnostics(client, "property-time-zone", {
       property: `properties/${propertyId}`,
       dateRanges: [{ startDate: "yesterday", endDate: "yesterday" }],
       metrics: [{ name: "activeUsers" }],
@@ -82,7 +107,7 @@ export async function discoverEvents(
     return cached;
   }
 
-  const [report] = await client.runReport({
+  const [report] = await runReportWithDiagnostics(client, "discover-events", {
     property: `properties/${propertyId}`,
     dateRanges: [{ startDate, endDate }],
     dimensions: [{ name: "eventName" }],
@@ -141,7 +166,7 @@ export async function getEventPopulations(
   const result = await readReport(key, cacheTtlForRange(endDate), options, async () => {
     const filters = reportFilters(appVersion, country);
     const byName = { filter: { fieldName: "eventName", inListFilter: { values: names, caseSensitive: true } } };
-    const [report] = await client.runReport({
+    const [report] = await runReportWithDiagnostics(client, "event-populations", {
       property: `properties/${propertyId}`,
       dateRanges: [{ startDate, endDate }],
       dimensions: [{ name: "eventName" }],
@@ -260,7 +285,7 @@ export async function getCampaignCosts(
     { name: "advertiserAdClicks" },
     { name: "advertiserAdImpressions" },
   ];
-  const [report] = await client.runReport({
+  const [report] = await runReportWithDiagnostics(client, "campaign-costs", {
     property: `properties/${propertyId}`,
     dateRanges: [{ startDate, endDate }],
     dimensions: [{ name: "sessionGoogleAdsCampaignName" }],
@@ -293,7 +318,7 @@ export async function getCampaignCosts(
     });
   }
 
-  const [trendReport] = await client.runReport({
+  const [trendReport] = await runReportWithDiagnostics(client, "campaign-trend", {
     property: `properties/${propertyId}`,
     dateRanges: [{ startDate, endDate }],
     dimensions: [{ name: "sessionGoogleAdsCampaignName" }, { name: "date" }],
@@ -383,7 +408,7 @@ export async function getOverviewMetrics(
     };
     const rawMetrics: Record<string, number | null> = {};
     try {
-      const [report] = await client.runReport({
+      const [report] = await runReportWithDiagnostics(client, "overview-metrics", {
         property: `properties/${propertyId}`,
         dateRanges: [{ startDate, endDate }],
         metrics: metricNames.map((name) => ({ name })),
@@ -395,16 +420,22 @@ export async function getOverviewMetrics(
     } catch (error) {
       // Retry only invalid metric combinations, never quota or authentication failures.
       if ((error as { code?: number } | null)?.code !== 3) throw error;
-      const supported = metricNames.filter(name => name !== "crashAffectedUsers");
-      const [report] = await client.runReport({
-        property: `properties/${propertyId}`,
-        dateRanges: [{ startDate, endDate }],
-        metrics: supported.map(name => ({ name })),
-        dimensionFilter: reportFilters(appVersion, country),
-      });
-      supported.forEach((name, index) => {
-        rawMetrics[name] = metricNumber(report.rows?.[0]?.metricValues?.[index]?.value);
-      });
+      // A metric can be unsupported for a particular GA4 property or incompatible with
+      // another metric. Retry one at a time so one unsupported metric doesn't blank the overview.
+      for (const name of metricNames) {
+        try {
+          const [report] = await runReportWithDiagnostics(client, `overview-metric-${name}`, {
+            property: `properties/${propertyId}`,
+            dateRanges: [{ startDate, endDate }],
+            metrics: [{ name }],
+            dimensionFilter: reportFilters(appVersion, country),
+          });
+          rawMetrics[name] = metricNumber(report.rows?.[0]?.metricValues?.[0]?.value);
+        } catch (metricError) {
+          if ((metricError as { code?: number } | null)?.code !== 3) throw metricError;
+          console.warn(`[GA4:overview] Skipping unsupported metric "${name}" for property ${propertyId}.`);
+        }
+      }
     }
 
     metrics.activeUsers = rawMetrics.activeUsers ?? null;
@@ -439,14 +470,14 @@ export async function getOverviewChoices(
   const key = `choices:v1:${propertyId}:${startDate}:${endDate}`;
   return readReport(key, cacheTtlForRange(endDate), options, async () => {
     const [versions, countries] = await Promise.all([
-      client.runReport({
+      runReportWithDiagnostics(client, "app-version-choices", {
         property: `properties/${propertyId}`,
         dateRanges: [{ startDate, endDate }],
         dimensions: [{ name: "appVersion" }],
         metrics: [{ name: "activeUsers" }],
         limit: 10000,
       }).then(([report]) => report).catch(() => undefined),
-      client.runReport({
+      runReportWithDiagnostics(client, "country-choices", {
         property: `properties/${propertyId}`,
         dateRanges: [{ startDate, endDate }],
         dimensions: [{ name: "country" }],
