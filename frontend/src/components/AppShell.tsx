@@ -102,7 +102,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
             
-            {!headerCenter && <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>}
+            <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
           </div>
           {headerCenter && <div className="flex min-w-0 flex-1 items-center justify-center">{headerCenter}</div>}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
