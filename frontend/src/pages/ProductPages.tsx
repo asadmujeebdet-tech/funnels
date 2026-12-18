@@ -443,7 +443,7 @@ export function OverviewPage(props: Props) {
   </div>;
 
   return (
-    <AppShell profile={props.profile} googleConnected={props.googleConnected} playStoreUrl={app ? (app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || undefined) : undefined} onLogout={props.onLogout} headerCenter={<div className="flex items-center justify-center gap-3 sm:gap-4"><span className="hidden text-sm font-semibold text-primary sm:inline">Overview</span>{eventModeToggle}</div>}>
+    <AppShell profile={props.profile} googleConnected={props.googleConnected} playStoreUrl={app ? (app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || undefined) : undefined} onLogout={props.onLogout} headerCenter={eventModeToggle}>
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
