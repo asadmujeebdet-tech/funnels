@@ -53,6 +53,8 @@ import type { Application, Feature, OverviewData, OverviewMetrics, Profile } fro
 
 type Props = { profile: Profile; googleConnected: boolean; onLogout: () => void };
 
+const SELECTED_APP_KEY = "journey-analytics-selected-app";
+
 function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h1 className="page-title">{title}</h1>{subtitle && <p className="mt-1.5 max-w-2xl text-sm text-secondary">{subtitle}</p>}</div>{action}</div>;
 }
@@ -263,7 +265,11 @@ type OverviewSnapshot = OverviewData & {
 export function OverviewPage(props: Props) {
   const { apps, loading: appsLoading, error: appsError } = useApplications();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [appId, setAppId] = useState(searchParams.get("app") ?? "");
+  const [appId, setAppId] = useState(() => {
+    const fromUrl = searchParams.get("app");
+    if (fromUrl) return fromUrl;
+    try { return localStorage.getItem(SELECTED_APP_KEY) ?? ""; } catch { return ""; }
+  });
   const [version, setVersion] = useState("");
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const [versionSearch, setVersionSearch] = useState("");
@@ -338,6 +344,10 @@ export function OverviewPage(props: Props) {
 
   useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);
   useEffect(() => {
+    try {
+      if (appId) localStorage.setItem(SELECTED_APP_KEY, appId);
+      else localStorage.removeItem(SELECTED_APP_KEY);
+    } catch { /* ignore unavailable storage */ }
     if ((searchParams.get("app") ?? "") === appId) return;
     const params = new URLSearchParams(searchParams);
     if (appId) params.set("app", appId);
@@ -419,8 +429,22 @@ export function OverviewPage(props: Props) {
   ];
 
   if (appsLoading && !apps.length) return <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}><div className="skeleton h-10 w-64" /><div className="mt-5 grid gap-3 md:grid-cols-3">{[1, 2, 3].map((x) => <div key={x} className="skeleton h-28" />)}</div></AppShell>;
+  const eventModeToggle = <div className="inline-flex h-9 items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-sm" role="group" aria-label="User Journey event mode">
+    {(["online", "offline"] as const).map((mode) => <button key={mode} type="button" aria-pressed={eventMode === mode}
+      onClick={() => {
+        if (eventMode === mode) return;
+        requestSequence.current++;
+        setData(null);
+        setLoading(true);
+        setEventMode(mode);
+      }}
+      className={`h-full rounded-lg px-3.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 ${eventMode === mode ? "bg-indigo-600 text-white shadow-sm" : "text-secondary hover:bg-surface-soft"}`}>
+      {mode === "online" ? "Online" : "Offline"}
+    </button>)}
+  </div>;
+
   return (
-    <AppShell profile={props.profile} googleConnected={props.googleConnected} playStoreUrl={app ? (app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || undefined) : undefined} onLogout={props.onLogout}>
+    <AppShell profile={props.profile} googleConnected={props.googleConnected} playStoreUrl={app ? (app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || undefined) : undefined} onLogout={props.onLogout} headerCenter={<div className="flex items-center justify-center gap-3 sm:gap-4"><span className="hidden text-sm font-semibold text-primary sm:inline">Overview</span>{eventModeToggle}</div>}>
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
@@ -465,43 +489,17 @@ export function OverviewPage(props: Props) {
         </div>
         <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold text-primary">User Journey</h2>
-          {data?.freshness && <p className="text-xs text-secondary">
-            {Object.entries(data.freshness).map(([key, info]) =>
-              <span key={key} className="mr-3">{key === "events" ? "Events" : "KPIs"} fetched {new Date(info.fetchedAt).toLocaleString()} local{info.cacheHit ? " (cached)" : ""}</span>)}
-          </p>}
           {endDate === anchorToday && <p className="text-xs text-secondary">Today’s GA4 data is still processing.</p>}
-          <p className="mt-0.5 text-xs text-secondary">{new Date(startDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – {new Date(endDate + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {eventSearch.trim() ? `${data?.funnels.reduce((count, funnel) => count + funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(eventSearch.trim().toLocaleLowerCase())).length, 0) ?? 0} matching events` : `${data?.funnels.length ?? 0} funnels`}{reportingTimeZone ? ` · GA4 time zone: ${reportingTimeZone}` : ""}</p></div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <div role="group" aria-label="User Journey event mode" className="inline-flex h-[38px] items-center gap-1 rounded-xl border border-line bg-surface p-1">
-              {(["online", "offline"] as const).map((mode) => (
-                <button key={mode} type="button" aria-pressed={eventMode === mode}
-                  onClick={() => {
-                    if (eventMode === mode) return;
-                    requestSequence.current++;
-                    setData(null);
-                    setLoading(true);
-                    setEventMode(mode);
-                  }}
-                  className={`h-full rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 ${eventMode === mode ? "bg-indigo-600 text-white" : "text-secondary hover:bg-surface-soft"}`}>
-                  {mode === "online" ? "Online" : "Offline"}
-                </button>
-              ))}
-            </div>
+</div>
+          <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-[minmax(190px,1fr)_auto_auto] sm:items-center">
             <label className="sr-only" htmlFor="funnel-sort">Sort funnel events</label>
-            <div className="relative"><ArrowUpDown size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><select id="funnel-sort" value={sortMode} onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")} className="field h-[38px] cursor-pointer !py-0 !pl-9 !pr-8 !text-xs font-semibold" title="Sort events by total users">
+            <div className="relative min-w-0"><ArrowUpDown size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><select id="funnel-sort" value={sortMode} onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")} className="field h-10 cursor-pointer !py-0 !pl-9 !pr-8 !text-xs font-semibold" title="Sort events by total users">
               <option value="default">Default order</option><option value="asc">Total users: Asc</option><option value="desc">Total users: Desc</option>
             </select></div>
-            <button type="button" onClick={() => setAllExpanded(!allExpanded)} className="inline-flex h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary">{allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}{allExpanded ? "Collapse all" : "Expand all"}</button>
-            <button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Switch between list and two-column grid" className="hidden h-[38px] items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary xl:inline-flex">{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button>
+            <button type="button" onClick={() => setAllExpanded(!allExpanded)} className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-surface px-3.5 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary">{allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}{allExpanded ? "Collapse all" : "Expand all"}</button>
+            <button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView} title="Switch between list and two-column grid" className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-surface px-3.5 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary">{gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}{gridView ? "List view" : "Grid view"}</button>
           </div>
         </div>
-        {Boolean(data?.funnels.length) && <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-secondary" aria-label="Heatmap legend">
-          <span className="font-semibold uppercase tracking-wide text-muted">Heatmap</span>
-          <span className="inline-flex items-center gap-2">Users<span className="heat-legend" style={{ "--rgb": "99,102,241" } as React.CSSProperties} />Low → High</span>
-          <span className="inline-flex items-center gap-2">Events<span className="heat-legend" style={{ "--rgb": "14,165,233" } as React.CSSProperties} />Low → High</span>
-          <span className="inline-flex items-center gap-2">Drop<span className="heat-legend" style={{ "--rgb": "244,63,94" } as React.CSSProperties} />Loss</span>
-          <span className="inline-flex items-center gap-2"><span className="heat-legend" style={{ "--rgb": "16,185,129" } as React.CSSProperties} />Gain</span>
-        </div>}
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card> : <div key={sortMode} className={`anim-rise data-region ${gridView ? "grid items-start gap-4 xl:grid-cols-2" : "space-y-4"} ${loading ? "is-updating" : ""}`}>
           {orderedFunnels.length ? orderedFunnels.map((funnel) => <FunnelSection key={funnel.id} sortMode={sortMode} updating={loading} animKey={dataVersion} app={app} funnel={funnel} searchTerm={eventSearch} expanded={expanded[funnel.id] ?? false} onToggle={() => setExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? false) }))} onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />) : <Card><Empty title="No matching events" description="Try another event name or clear your search." /></Card>}
         </div>}
