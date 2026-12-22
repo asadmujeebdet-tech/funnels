@@ -8,9 +8,17 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _ne
   }
 
   const message = error instanceof Error ? error.message : "Unexpected server error";
+  const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+  // Prisma can wrap Supavisor's error in the message of a generic connector error.
+  const poolCode = /\bEMAXCONNSESSION\b/i.test(message) ? "EMAXCONNSESSION" : code;
+  if (poolCode === "P2024" || poolCode === "P2037" || poolCode === "EMAXCONNSESSION") {
+    console.error("Database connection pool exhausted", poolCode);
+    res.set("Retry-After", "5");
+    res.status(503).json({ code: "DATABASE_BUSY", error: "The database is busy. Please try again in a few seconds." });
+    return;
+  }
   // Expired/revoked Google refresh tokens surface as invalid_grant (OAuth) or UNAUTHENTICATED (gRPC code 16).
-  const grpcCode = typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : undefined;
-  if (/invalid_grant|invalid_rapt|Token has been expired or revoked/i.test(message) || grpcCode === 16) {
+  if (/invalid_grant|invalid_rapt|Token has been expired or revoked/i.test(message) || code === 16) {
     res.status(403).json({ error: "Your Google connection has expired. Re-authenticate to continue loading analytics.", code: "GOOGLE_REAUTH_REQUIRED" });
     return;
   }
