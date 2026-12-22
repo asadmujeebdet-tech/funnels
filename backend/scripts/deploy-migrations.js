@@ -10,14 +10,24 @@ const baselineMigrations = [
 ];
 
 function runPrisma(args) {
+  // Prisma Migrate needs a direct or session-mode PostgreSQL connection.
+  // DATABASE_URL may use Supabase's transaction pooler (port 6543), which
+  // is suitable for the application client but can stall migration commands.
   execFileSync("npx", ["prisma", ...args], {
     cwd: backendDir,
     stdio: "inherit",
-    env: process.env,
+    env: { ...process.env, DATABASE_URL: process.env.DIRECT_URL },
   });
 }
 
 async function main() {
+  if (!process.env.DIRECT_URL) {
+    throw new Error(
+      "DIRECT_URL is required for startup migrations. Set it to your Supabase session pooler (port 5432) or direct PostgreSQL connection string.",
+    );
+  }
+
+  console.log("Checking the existing database schema...");
   const tables = await prisma.$queryRawUnsafe(
     "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
   );
