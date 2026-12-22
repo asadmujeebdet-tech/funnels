@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Router } from "express";
-import { buildJourney } from "../analytics/journey";
+import { buildJourney, journeySteps } from "../analytics/journey";
 import { aggregateCampaignReports } from "../analytics/campaign-aggregation";
 import { prisma } from "../config/prisma";
 import { requireAuth } from "../middleware/auth";
@@ -74,7 +74,7 @@ analyticsRouter.post("/apps/:appId/ga4/refresh", async (req, res, next) => {
     const propertyId = app.ga4PropertyId;
     for (const prefix of [
       `events:${propertyId}:`,
-      `populations-v5:${propertyId}:`,
+      `populations-v6:${propertyId}:`,
       `funnel-v2:${propertyId}:`,
       `overview-metrics:v3:${propertyId}:`,
       `choices:v1:${propertyId}:`,
@@ -157,13 +157,6 @@ analyticsRouter.get("/apps/:appId/ga4/campaigns", async (req, res, next) => {
 
 const eventModeSchema = z.enum(["online", "offline"]).default("online");
 
-// Resolve only at query time. Saved feature definitions stay unchanged.
-function journeyNames(events: ReadonlyArray<{ eventName: string }>, mode: z.infer<typeof eventModeSchema>) {
-  return events.map(({ eventName }) =>
-    mode === "offline" && !eventName.endsWith("_off") ? eventName + "_off" : eventName
-  );
-}
-
 function previousPeriod(startDate: string, endDate: string) {
   const toUtc = (value: string) => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
   const fromUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -188,7 +181,7 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       include: { events: { orderBy: { position: "asc" } } },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
-    const eventNames = [...new Set(features.flatMap((feature) => journeyNames(feature.events, eventMode)))];
+    const journeys = features.map(({ id, name, events }) => ({ id, name, steps: journeySteps(events, eventMode) }));
     const fresh = req.query.fresh === "1";
     const freshness: Record<string, { fetchedAt: string; cacheHit: boolean }> = {};
     const track = (part: string) => ({
@@ -198,9 +191,8 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
     const [metrics, choices, populations] = await Promise.all([
       getOverviewMetrics(client, app.ga4PropertyId, range.startDate, range.endDate, range.appVersion, range.country, track("metrics")),
       getOverviewChoices(client, app.ga4PropertyId, range.startDate, range.endDate, { fresh }),
-      eventNames.length
-        ? getEventPopulations(client, app.ga4PropertyId, eventNames, range.startDate, range.endDate, range.appVersion, range.country, track("events"))
-        : Promise.resolve(new Map()),
+      getEventPopulations(client, app.ga4PropertyId, journeys.flatMap(({ steps }) => steps),
+        range.startDate, range.endDate, range.appVersion, range.country, track("events")),
     ]);
     // Previous period of equal length, for KPI comparison. Fetched after the main batch to stay within GA4's
     // concurrent-request quota; a failure only removes the comparison indicators.
@@ -214,22 +206,13 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       appVersions: choices.appVersions,
       countries: choices.countries,
       timeZone: choices.timeZone,
-      funnels: features.map((feature) => {
-        const names = journeyNames(feature.events, eventMode);
-        return {
-        id: feature.id,
-        name: feature.name,
+      funnels: journeys.map(({ id, name, steps }) => ({
+        id,
+        name,
         method: "independent",
-        events: buildJourney(names, populations)
-          .map(({ eventName, activeUsers, eventCount, dropPercentage }) => ({
-            eventName,
-            totalUsers: activeUsers,
-            activeUsers,
-            eventCount,
-            dropPercentage,
-          })),
-        };
-      }),
+        events: buildJourney(steps.map(({ eventName }) => eventName), populations)
+          .map(({ position, ...event }) => ({ ...event, totalUsers: event.activeUsers })),
+      })),
     });
   } catch (error) {
     next(error);
@@ -254,11 +237,11 @@ analyticsRouter.get("/apps/:appId/features/:featureId/journey", async (req, res,
       return;
     }
     const client = await getAnalyticsClient(req.profileId!);
-    const names = journeyNames(feature.events, eventMode);
+    const steps = journeySteps(feature.events, eventMode);
     const populations = await getEventPopulations(
       client,
       app.ga4PropertyId,
-      names,
+      steps,
       range.startDate,
       range.endDate,
       range.appVersion,
@@ -271,7 +254,8 @@ analyticsRouter.get("/apps/:appId/features/:featureId/journey", async (req, res,
       appVersion: range.appVersion ?? null,
       eventMode,
       comparisonType: "aggregated_event_populations",
-      events: buildJourney(names, populations).map(point => ({ ...point, totalUsers: point.activeUsers })),
+      events: buildJourney(steps.map(({ eventName }) => eventName), populations)
+        .map(point => ({ ...point, totalUsers: point.activeUsers })),
     });
   } catch (error) {
     next(error);

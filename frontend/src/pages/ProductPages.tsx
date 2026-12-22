@@ -145,6 +145,14 @@ function heat(value: number, max: number, rgb: string): React.CSSProperties {
   return { "--rgb": rgb, "--h": Math.pow(ratio, 0.75).toFixed(3) } as React.CSSProperties;
 }
 
+function EventNames({ event }: { event: OverviewData["funnels"][number]["events"][number] }) {
+  if (!event.alternateEventName) return <EventName name={event.eventName} />;
+  return <span className="inline-flex max-w-full flex-col" role="group" aria-label="Combined offline events">
+    <EventName name={event.eventName} />
+    <EventName name={event.alternateEventName} />
+  </span>;
+}
+
 function EventName({ name }: { name: string }) {
   const { toast } = useWorkspace();
   const [copied, setCopied] = useState(false);
@@ -428,18 +436,25 @@ export function OverviewPage(props: Props) {
   ];
 
   if (appsLoading && !apps.length) return <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}><div className="skeleton h-10 w-64" /><div className="mt-5 grid gap-3 md:grid-cols-3">{[1, 2, 3].map((x) => <div key={x} className="skeleton h-28" />)}</div></AppShell>;
-  const eventModeToggle = <div className="inline-flex h-9 items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-sm" role="group" aria-label="User Journey event mode">
-    {(["online", "offline"] as const).map((mode) => <button key={mode} type="button" aria-pressed={eventMode === mode}
-      onClick={() => {
-        if (eventMode === mode) return;
-        requestSequence.current++;
-        setData(null);
-        setLoading(true);
-        setEventMode(mode);
-      }}
-      className={`h-full rounded-lg px-3.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 ${eventMode === mode ? "bg-indigo-600 text-white shadow-sm" : "text-secondary hover:bg-surface-soft"}`}>
-      {mode === "online" ? "Online" : "Offline"}
-    </button>)}
+  const eventModeToggle = <div className="inline-grid h-10 w-48 shrink-0 grid-cols-2 gap-1 rounded-xl border border-line bg-slate-100 p-[3px]" role="group" aria-label="User Journey event mode">
+    {(["online", "offline"] as const).map((mode) => {
+      const selected = eventMode === mode;
+      const selectedStyle = mode === "online"
+        ? "bg-emerald-700 text-white shadow-sm"
+        : "bg-[#fff] text-gray-900 shadow-sm ring-1 ring-black/10";
+      return <button key={mode} type="button" aria-pressed={selected}
+        onClick={() => {
+          if (selected) return;
+          requestSequence.current++;
+          setData(null);
+          setLoading(true);
+          setEventMode(mode);
+        }}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${selected ? selectedStyle : "text-secondary hover:text-primary"}`}>
+        {selected && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+        {mode === "online" ? "Online" : "Offline"}
+      </button>;
+    })}
   </div>;
 
   return (
@@ -510,7 +525,9 @@ export function OverviewPage(props: Props) {
 
 type FunnelSummary = OverviewData["funnels"][number];
 const FunnelSection = function FunnelSection({ sortMode, updating = false, app, funnel, expanded, onToggle, onEdit, animKey = 0, searchTerm = "" }: { sortMode: "default" | "asc" | "desc"; updating?: boolean; animKey?: number; app?: Application; funnel: FunnelSummary; expanded: boolean; onToggle: () => void; onEdit: () => void; searchTerm?: string }) {
-  const rows = funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(searchTerm.trim().toLocaleLowerCase())).map((event) => ({ ...event }));
+  const query = searchTerm.trim().toLocaleLowerCase();
+  const rows = funnel.events.filter((event) => event.eventName.toLocaleLowerCase().includes(query)
+    || event.alternateEventName?.toLocaleLowerCase().includes(query));
   // Default keeps the stored funnel order; asc/desc sort by total users.
   const sortedRows = sortMode === "default" ? [...rows] : [...rows].sort((a, b) => sortMode === "asc" ? a.activeUsers - b.activeUsers : b.activeUsers - a.activeUsers);
   const previewRows = [...rows].sort((a, b) => b.activeUsers - a.activeUsers).slice(0, 3);
@@ -529,7 +546,7 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
         <div className="min-w-0 flex-1"><h3 className="flex items-center gap-1.5 truncate text-sm font-semibold text-primary">{funnel.name}<span title="Drop % compares each event with the row directly above it in the current sort order. Event populations are reported independently, so it does not prove users completed events sequentially." className="inline-flex cursor-help text-muted" role="img" aria-label="About event population comparison"><Info size={14} /></span></h3></div>
         {!expanded && <div className="grid min-w-0 flex-[3] grid-cols-3 items-center gap-x-4 border-l border-line pl-4 max-sm:order-last max-sm:basis-full max-sm:border-l-0 max-sm:border-t max-sm:pl-0 max-sm:pt-3">
           {previewRows[0] ? <>
-            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Top Event</p><div className="truncate text-sm font-semibold text-primary"><EventName name={previewRows[0].eventName} /></div></div>
+            <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Top Event</p><div className="truncate text-sm font-semibold text-primary"><EventNames event={previewRows[0]} /></div></div>
             <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Total Users</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].activeUsers.toLocaleString()}</p></div>
             <div className="min-w-0 text-center"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Event Count</p><p className="text-sm font-semibold tabular-nums text-primary">{previewRows[0].eventCount.toLocaleString()}</p></div>
           </> : <p className="col-span-3 text-center text-xs text-muted">No matching events.</p>}
@@ -538,7 +555,7 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
       </div>
       <div className={`collapse-grid ${expanded ? "open" : ""}`}><div><ul className="divide-y divide-line border-t border-line sm:hidden" aria-label={`${funnel.name} events`}>{displayRows.map((event) => {
           const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
-          return <li key={`m-${funnel.id}-${event.eventName}`} className="px-4 py-3"><div className="mb-2 text-sm font-semibold text-primary"><EventName name={event.eventName} /></div><dl className="grid grid-cols-3 gap-2 text-center">
+          return <li key={`m-${funnel.id}-${event.eventName}`} className="px-4 py-3"><div className="mb-2 text-sm font-semibold text-primary"><EventNames event={event} /></div><dl className="grid grid-cols-3 gap-2 text-center">
             <div className="heat-cell rounded-lg px-2 py-1.5" style={heat(event.activeUsers, maxUsers, "99,102,241")}><dt className="text-[10px] font-semibold uppercase text-secondary">Users</dt><dd className="text-sm font-semibold tabular-nums">{event.activeUsers.toLocaleString()}</dd></div>
             <div className="heat-cell rounded-lg px-2 py-1.5" style={heat(event.eventCount, maxCount, "14,165,233")}><dt className="text-[10px] font-semibold uppercase text-secondary">Events</dt><dd className="text-sm font-semibold tabular-nums">{event.eventCount.toLocaleString()}</dd></div>
             <div className="heat-cell rounded-lg px-2 py-1.5" style={dropStyle}><dt className="text-[10px] font-semibold uppercase text-secondary">Drop</dt><dd className="text-sm font-semibold tabular-nums">{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</dd></div>
@@ -549,7 +566,7 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
           const cell = "heat-cell w-1/4 px-4 py-3 text-right text-sm tabular-nums";
           const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
-            <td className="w-1/4 px-4 py-3 text-left"><EventName name={event.eventName} /></td>
+            <td className="w-1/4 px-4 py-3 text-left"><EventNames event={event} /></td>
             <td className={`${cell} relative font-semibold`} style={heat(event.activeUsers, maxUsers, "99,102,241")}><span className="num-bar" style={{ width: `${Math.max(2, (event.activeUsers / maxUsers) * 100)}%`, ["--d" as string]: `${i * 45}ms` }} aria-hidden="true" /><span className="relative">{event.activeUsers.toLocaleString()}</span></td>
             <td className={`${cell} font-medium`} style={heat(event.eventCount, maxCount, "14,165,233")}>{event.eventCount.toLocaleString()}</td>
             <td className={`${cell} font-semibold`} style={dropStyle}>{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss font-bold">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain font-bold">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</td>

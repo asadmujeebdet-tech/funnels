@@ -1,7 +1,7 @@
 import type { BetaAnalyticsDataClient, v1alpha } from "@google-analytics/data";
 import { memoryCache } from "../../cache/memory-cache";
 import { cacheTtlForRange } from "../../cache/ttl";
-import type { EventPopulation } from "../../analytics/journey";
+import type { EventPopulation, JourneyStep } from "../../analytics/journey";
 import { isValidTimeZone } from "../../utils/dates";
 
 const TIME_ZONE_CACHE_SECONDS = 86_400;
@@ -153,38 +153,59 @@ async function readReport<T>(key: string, ttl: number, options: ReadOptions, fet
 export async function getEventPopulations(
   client: BetaAnalyticsDataClient,
   propertyId: string,
-  eventNames: string[],
+  steps: JourneyStep[],
   startDate: string,
   endDate: string,
   appVersion?: string,
   country?: string,
   options: ReadOptions = {},
 ): Promise<Map<string, EventPopulation>> {
-  const names = [...new Set(eventNames)].sort();
-  if (!names.length) return new Map();
-  const key = `populations-v5:${propertyId}:${JSON.stringify([names, startDate, endDate, appVersion, country])}`;
+  const aliases = new Map(steps.map(({ eventName, alternateEventName }) => [eventName, alternateEventName]));
+  if (!aliases.size) return new Map();
+  const groups = [...aliases.keys()].sort().map((name) => {
+    const alternate = aliases.get(name);
+    return alternate ? [name, alternate] : [name];
+  });
+  const key = `populations-v6:${propertyId}:${JSON.stringify([groups, startDate, endDate, appVersion, country])}`;
   const result = await readReport(key, cacheTtlForRange(endDate), options, async () => {
     const filters = reportFilters(appVersion, country);
-    const byName = { filter: { fieldName: "eventName", inListFilter: { values: names, caseSensitive: true } } };
+    function request(values: string[]) {
+      const byName = { filter: { fieldName: "eventName", inListFilter: { values, caseSensitive: true } } };
+      return {
+        property: `properties/${propertyId}`,
+        dateRanges: [{ startDate, endDate }],
+        metrics: [{ name: "totalUsers" }, { name: "eventCount" }],
+        dimensionFilter: filters ? { andGroup: { expressions: [filters, byName] } } : byName,
+      };
+    }
     const [report] = await runReportWithDiagnostics(client, "event-populations", {
-      property: `properties/${propertyId}`,
-      dateRanges: [{ startDate, endDate }],
+      ...request(groups.flat()),
       dimensions: [{ name: "eventName" }],
-      metrics: [{ name: "totalUsers" }, { name: "eventCount" }],
-      dimensionFilter: filters ? { andGroup: { expressions: [filters, byName] } } : byName,
       limit: 10000,
     });
     const rows = report.rows ?? [];
     if ((report.rowCount ?? 0) > rows.length) throw new Error("Incomplete GA4 event report");
-    const entries: [string, EventPopulation][] = [];
-    for (const row of rows) {
-      const eventName = row.dimensionValues?.[0]?.value;
-      if (!eventName) continue;
-      // Legacy journey consumers use activeUsers for the per-event Total users column.
-      entries.push([eventName, { eventName, activeUsers: Number(row.metricValues?.[0]?.value ?? 0),
-        eventCount: Number(row.metricValues?.[1]?.value ?? 0) }]);
-    }
-    return entries;
+    const byName = new Map(rows.map(row => [row.dimensionValues?.[0]?.value, row]));
+    return Promise.all(groups.map(async (names): Promise<[string, EventPopulation]> => {
+      const [primary, alternate] = names;
+      const first = byName.get(primary);
+      const second = alternate ? byName.get(alternate) : undefined;
+      let row = first ?? second;
+      if (first && second) {
+        // A user can fire both aliases. Only mixed steps need a second, ungrouped GA4 report
+        // to count that user once. This shares the normal request limiter and snapshot cache.
+        const [combined] = await runReportWithDiagnostics(client, "offline-event-total", request(names));
+        row = combined.rows?.[0];
+        if (!row) throw new Error("Missing GA4 total for offline event aliases");
+      }
+      return [primary, {
+        eventName: !first && second ? alternate : primary,
+        ...(first && second ? { alternateEventName: alternate } : {}),
+        // Legacy journey consumers use activeUsers for the per-event Total users column.
+        activeUsers: Number(row?.metricValues?.[0]?.value ?? 0),
+        eventCount: Number(row?.metricValues?.[1]?.value ?? 0),
+      }];
+    }));
   });
   return new Map(result);
 }

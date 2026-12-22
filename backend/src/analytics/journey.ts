@@ -1,5 +1,33 @@
-export type EventPopulation = {
+export type JourneyStep = {
   eventName: string;
+  alternateEventName?: string;
+};
+
+// Resolve names only for reporting. Keep the first position when a funnel lists both aliases.
+export function journeySteps(
+  events: ReadonlyArray<{ eventName: string }>,
+  mode: "online" | "offline",
+): JourneyStep[] {
+  if (mode === "online") return events.map(({ eventName }) => ({ eventName }));
+
+  const steps = new Map<string, JourneyStep>();
+  for (const { eventName } of events) {
+    const prefixed = eventName.startsWith("off_");
+    const suffixed = eventName.endsWith("_off");
+    if (prefixed && suffixed) {
+      steps.set(eventName, { eventName });
+      continue;
+    }
+    const base = prefixed ? eventName.slice(4) : suffixed ? eventName.slice(0, -4) : eventName;
+    const suffix = `${base}_off`;
+    const prefix = `off_${base}`;
+    // The existing suffix is the stable lookup key. A prefix-only result carries its real GA4 name.
+    steps.set(suffix, suffix === prefix ? { eventName: suffix } : { eventName: suffix, alternateEventName: prefix });
+  }
+  return [...steps.values()];
+}
+
+export type EventPopulation = JourneyStep & {
   activeUsers: number;
   eventCount: number;
 };

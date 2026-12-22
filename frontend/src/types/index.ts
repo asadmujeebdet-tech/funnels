@@ -17,6 +17,7 @@ export type FeatureEvent = { id: string; eventName: string; position: number };
 export type Feature = { id: string; name: string; sortOrder?: number; createdAt?: string; updatedAt?: string; events: FeatureEvent[] };
 export type JourneyEvent = {
   eventName: string;
+  alternateEventName?: string;
   position: number;
   activeUsers: number;
   eventCount: number;
@@ -71,6 +72,7 @@ export type OverviewData = {
     method?: "sequential" | "independent";
     events: Array<{
       eventName: string;
+      alternateEventName?: string;
       activeUsers: number;
       eventCount: number;
       dropPercentage: number | null;

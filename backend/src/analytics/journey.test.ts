@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildJourney } from "./journey";
+import type { BetaAnalyticsDataClient } from "@google-analytics/data";
+import { memoryCache } from "../cache/memory-cache";
+import { getEventPopulations } from "../integrations/google-analytics/reports";
+import { buildJourney, journeySteps } from "./journey";
 
 test("preserves event order and compares adjacent event populations", () => {
   const events = ["open", "submit", "complete"];
@@ -28,4 +31,75 @@ test("supports features with 50 or more events and nulls drops after a zero popu
   assert.equal(result[0].dropPercentage, null);
   assert.equal(result[1].dropPercentage, null);
   assert.equal(result[59].position, 59);
+});
+
+test("offline names are resolved once per step without changing online or saved names", () => {
+  const names = ["screen_view", "off_Open", "close_off", "off_screen_view", "screen_view_off", "turn_off_now"];
+  const events = names.map(eventName => ({ eventName }));
+  assert.deepEqual(journeySteps(events, "offline"), [
+    { eventName: "screen_view_off", alternateEventName: "off_screen_view" },
+    { eventName: "Open_off", alternateEventName: "off_Open" },
+    { eventName: "close_off", alternateEventName: "off_close" },
+    { eventName: "turn_off_now_off", alternateEventName: "off_turn_off_now" },
+  ]);
+  assert.deepEqual(journeySteps(events, "online"), events);
+  assert.deepEqual(events.map(event => event.eventName), names);
+});
+
+type Request = Parameters<BetaAnalyticsDataClient["runReport"]>[0];
+
+function reportRow(name: string, users: number, count: number) {
+  return {
+    dimensionValues: [{ value: name }],
+    metricValues: [{ value: String(users) }, { value: String(count) }],
+  };
+}
+
+test("prefix-only and suffix-only steps share a lookup and keep the actual GA4 name", async (t) => {
+  t.mock.method(memoryCache, "set", async () => {});
+  const calls: Request[] = [];
+  const client = {
+    async runReport(request: Request) {
+      calls.push(request);
+      return [{ rows: [reportRow("save_off", 30, 42), reportRow("off_screen_view", 40, 80)] }];
+    },
+  } as unknown as BetaAnalyticsDataClient;
+  const steps = journeySteps(["screen_view", "save", "missing"].map(eventName => ({ eventName })), "offline");
+  const populations = await getEventPopulations(client, "123", [...steps, ...steps],
+    "2026-01-01", "2026-01-07", undefined, undefined, { fresh: true });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].dimensionFilter?.filter?.inListFilter, {
+    caseSensitive: true,
+    values: ["missing_off", "off_missing", "save_off", "off_save", "screen_view_off", "off_screen_view"],
+  });
+  const points = buildJourney(steps.map(step => step.eventName), populations);
+  assert.deepEqual(points.map(p => [p.eventName, p.activeUsers, p.eventCount, p.dropPercentage]), [
+    ["off_screen_view", 40, 80, null], ["save_off", 30, 42, 25], ["missing_off", 0, 0, 100],
+  ]);
+});
+
+test("mixed aliases use GA4 distinct users under the same filters, even across funnels", async (t) => {
+  t.mock.method(memoryCache, "set", async () => {});
+  const calls: Request[] = [];
+  const client = {
+    async runReport(request: Request) {
+      calls.push(request);
+      if (request.dimensions?.length) {
+        return [{ rows: [reportRow("off_screen_view", 80, 120), reportRow("screen_view_off", 40, 50)] }];
+      }
+      // Twenty users logged the event under both names.
+      return [{ rows: [{ metricValues: [{ value: "100" }, { value: "170" }] }] }];
+    },
+  } as unknown as BetaAnalyticsDataClient;
+  const steps = journeySteps([{ eventName: "screen_view" }], "offline");
+  const populations = await getEventPopulations(client, "123", [...steps, ...steps],
+    "2026-01-01", "2026-01-07", "1.2", "Pakistan", { fresh: true });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].dateRanges, calls[0].dateRanges);
+  assert.deepEqual(calls[1].dimensionFilter, calls[0].dimensionFilter);
+  assert.equal(calls[1].dimensions, undefined);
+  assert.deepEqual(calls[1].metrics, [{ name: "totalUsers" }, { name: "eventCount" }]);
+  assert.deepEqual(populations.get("screen_view_off"), {
+    eventName: "screen_view_off", alternateEventName: "off_screen_view", activeUsers: 100, eventCount: 170,
+  });
 });

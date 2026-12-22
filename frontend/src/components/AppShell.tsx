@@ -98,14 +98,14 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
       </aside>
 
       <div className={`transition-[padding] duration-200 ease-out ${pinned ? "md:pl-[250px]" : "md:pl-[72px]"}`}>
-        <header className="sticky top-0 z-[45] flex min-h-[64px] items-center justify-between gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7">
+        <header className={`sticky top-0 z-[45] flex min-h-[64px] items-center justify-between gap-x-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7 ${headerCenter ? "flex-wrap gap-y-2 py-2.5 [container-type:inline-size] max-sm:gap-x-1" : ""}`}>
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
             
             <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
           </div>
-          {headerCenter && <div className="flex min-w-0 flex-1 items-center justify-center">{headerCenter}</div>}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {headerCenter && <div className="flex flex-1 items-center justify-center [@container(max-width:48rem)]:order-last [@container(max-width:48rem)]:basis-full">{headerCenter}</div>}
+          <div className="flex max-w-full shrink-0 items-center gap-1.5 sm:gap-2">
             {lastSynced && <span className="hidden text-[11px] text-muted lg:inline" aria-live="polite">{timeAgo(lastSynced, now)}</span>}
             {reauthRequired
               ? <a href={googleAuthUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-2.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 sm:px-3.5"><KeyRound size={14} />Re-authenticate</a>
