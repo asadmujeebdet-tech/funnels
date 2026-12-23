@@ -561,9 +561,9 @@ const FunnelSection = function FunnelSection({ sortMode, updating = false, app, 
             <div className="heat-cell rounded-lg px-2 py-1.5" style={dropStyle}><dt className="text-[10px] font-semibold uppercase text-secondary">Drop</dt><dd className="text-sm font-semibold tabular-nums">{event.drop === null ? "—" : event.drop > 0 ? <span className="heat-loss">{`-${event.drop.toFixed(1)}%`}</span> : event.drop < 0 ? <span className="heat-gain">{`+${Math.abs(event.drop).toFixed(1)}%`}</span> : `${event.drop.toFixed(1)}%`}</dd></div>
           </dl></li>;
         })}</ul><div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[520px] table-fixed text-left text-xs">
-        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Total Users</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Event Count</th><th className="w-1/4 px-4 py-3.5 text-right font-bold">Drop %</th></tr></thead>
+        <thead className="sticky top-0 bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="w-1/4 px-4 py-3.5 text-left font-bold">Event Name</th><th className="w-1/4 px-4 py-3.5 text-center font-bold">Total Users</th><th className="w-1/4 px-4 py-3.5 text-center font-bold">Event Count</th><th className="w-1/4 px-4 py-3.5 text-center font-bold">Drop %</th></tr></thead>
         <tbody key={animKey} className="divide-y divide-line">{displayRows.map((event, i) => {
-          const cell = "heat-cell w-1/4 px-4 py-3 text-right text-sm tabular-nums";
+          const cell = "heat-cell w-1/4 px-4 py-3 text-center text-sm tabular-nums";
           const dropStyle = event.drop === null ? undefined : event.drop > 0 ? heat(event.drop, maxDrop, "244,63,94") : event.drop < 0 ? heat(Math.abs(event.drop), maxGain, "16,185,129") : undefined;
           return <tr key={`${funnel.id}-${event.eventName}`} style={{ "--d": `${i * 45}ms` } as React.CSSProperties} className="anim-row transition-colors duration-150 hover:bg-surface-soft">
             <td className="w-1/4 px-4 py-3 text-left"><EventNames event={event} /></td>
