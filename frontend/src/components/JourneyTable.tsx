@@ -89,11 +89,11 @@ export function JourneyTable({ events }: { events: JourneyEvent[] }) {
           <thead className="sticky top-0 z-[1] bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
             {table.getHeaderGroups().map((group) => <tr key={group.id}>{group.headers.map((header) => {
               const sorted = header.column.getIsSorted();
-              return <th key={header.id} className="whitespace-nowrap px-4 py-3 font-semibold first:px-5"><button className="inline-flex items-center gap-1.5 hover:text-slate-800" onClick={header.column.getToggleSortingHandler()}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}{sorted === "asc" ? <ChevronUp size={12} /> : sorted === "desc" ? <ChevronDown size={12} /> : null}</button></th>;
+              return <th key={header.id} className={`whitespace-nowrap px-4 py-3 font-semibold first:px-5 ${header.column.id === "eventName" ? "text-left" : "text-center"}`}><button className={`inline-flex items-center gap-1.5 hover:text-slate-800 ${header.column.id === "eventName" ? "" : "w-full justify-center"}`} onClick={header.column.getToggleSortingHandler()}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}{sorted === "asc" ? <ChevronUp size={12} /> : sorted === "desc" ? <ChevronDown size={12} /> : null}</button></th>;
             })}</tr>)}
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {table.getRowModel().rows.map((row) => <tr key={row.id} className="hover:bg-slate-50/80">{row.getVisibleCells().map((cell) => <td key={cell.id} className={`whitespace-nowrap px-4 py-3.5 tabular-nums text-slate-600 ${cell.column.id === "eventName" ? "font-mono text-[11px] text-slate-700" : ""}`}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}
+            {table.getRowModel().rows.map((row) => <tr key={row.id} className="hover:bg-slate-50/80">{row.getVisibleCells().map((cell) => <td key={cell.id} className={`whitespace-nowrap px-4 py-3.5 tabular-nums text-slate-600 ${cell.column.id === "eventName" ? "text-left font-mono text-[11px] text-slate-700" : "text-center"}`}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}
             {table.getRowModel().rows.length === 0 && <tr><td colSpan={columns.length} className="px-5 py-8 text-center text-slate-400">No events match your search.</td></tr>}
           </tbody>
         </table>
