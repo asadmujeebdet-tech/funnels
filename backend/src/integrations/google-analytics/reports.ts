@@ -188,8 +188,8 @@ export async function getEventPopulations(
     const byName = new Map(rows.map(row => [row.dimensionValues?.[0]?.value?.toLowerCase(), row]));
     return Promise.all(groups.map(async (names): Promise<[string, EventPopulation]> => {
       const [primary, alternate] = names;
-      const first = byName.get(primary);
-      const second = alternate ? byName.get(alternate) : undefined;
+      const first = byName.get(primary.toLowerCase());
+      const second = alternate ? byName.get(alternate.toLowerCase()) : undefined;
       let row = first ?? second;
       if (first && second) {
         // A user can fire both aliases. Only mixed steps need a second, ungrouped GA4 report
