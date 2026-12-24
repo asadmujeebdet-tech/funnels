@@ -204,7 +204,6 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       previousMetrics,
       freshness,
       appVersions: choices.appVersions,
-      countries: choices.countries,
       timeZone: choices.timeZone,
       funnels: journeys.map(({ id, name, steps }) => ({
         id,
