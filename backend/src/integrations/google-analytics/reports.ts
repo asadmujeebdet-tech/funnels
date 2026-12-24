@@ -166,11 +166,11 @@ export async function getEventPopulations(
     const alternate = aliases.get(name);
     return alternate ? [name, alternate] : [name];
   });
-  const key = `populations-v6:${propertyId}:${JSON.stringify([groups, startDate, endDate, appVersion, country])}`;
+  const key = `populations-v7:${propertyId}:${JSON.stringify([groups, startDate, endDate, appVersion, country])}`;
   const result = await readReport(key, cacheTtlForRange(endDate), options, async () => {
     const filters = reportFilters(appVersion, country);
     function request(values: string[]) {
-      const byName = { filter: { fieldName: "eventName", inListFilter: { values, caseSensitive: true } } };
+      const byName = { filter: { fieldName: "eventName", inListFilter: { values, caseSensitive: false } } };
       return {
         property: `properties/${propertyId}`,
         dateRanges: [{ startDate, endDate }],
@@ -185,7 +185,7 @@ export async function getEventPopulations(
     });
     const rows = report.rows ?? [];
     if ((report.rowCount ?? 0) > rows.length) throw new Error("Incomplete GA4 event report");
-    const byName = new Map(rows.map(row => [row.dimensionValues?.[0]?.value, row]));
+    const byName = new Map(rows.map(row => [row.dimensionValues?.[0]?.value?.toLocaleLowerCase(), row]));
     return Promise.all(groups.map(async (names): Promise<[string, EventPopulation]> => {
       const [primary, alternate] = names;
       const first = byName.get(primary);
