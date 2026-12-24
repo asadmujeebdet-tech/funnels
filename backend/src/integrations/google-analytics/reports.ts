@@ -486,10 +486,10 @@ export async function getOverviewChoices(
   startDate: string,
   endDate: string,
   options: ReadOptions = {},
-): Promise<{ appVersions: string[]; countries: string[]; timeZone: string | null }> {
-  const key = `choices:v1:${propertyId}:${startDate}:${endDate}`;
+): Promise<{ appVersions: string[]; timeZone: string | null }> {
+  const key = `choices:v2:${propertyId}:${startDate}:${endDate}`;
   return readReport(key, cacheTtlForRange(endDate), options, async () => {
-    const [versions, countries] = await Promise.all([
+    const [versions] = await Promise.all([
       runReportWithDiagnostics(client, "app-version-choices", {
         property: `properties/${propertyId}`,
         dateRanges: [{ startDate, endDate }],
@@ -497,23 +497,12 @@ export async function getOverviewChoices(
         metrics: [{ name: "activeUsers" }],
         limit: 10000,
       }).then(([report]) => report).catch(() => undefined),
-      runReportWithDiagnostics(client, "country-choices", {
-        property: `properties/${propertyId}`,
-        dateRanges: [{ startDate, endDate }],
-        dimensions: [{ name: "country" }],
-        metrics: [{ name: "activeUsers" }],
-        limit: 10000,
-      }).then(([report]) => report).catch(() => undefined),
     ]);
-    const values = (report: {
-      rows?: Array<{ dimensionValues?: Array<{ value?: string | null }> | null }> | null;
-    } | undefined) => (report?.rows ?? [])
-      .map((row) => row.dimensionValues?.[0]?.value)
-      .filter((value): value is string => Boolean(value));
     return {
-      appVersions: values(versions),
-      countries: values(countries),
-      timeZone: versions?.metadata?.timeZone ?? countries?.metadata?.timeZone ?? null,
+      appVersions: (versions?.rows ?? [])
+        .map((row) => row.dimensionValues?.[0]?.value)
+        .filter((value): value is string => Boolean(value)),
+      timeZone: versions?.metadata?.timeZone ?? null,
     };
   });
 }
