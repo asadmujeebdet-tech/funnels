@@ -405,15 +405,16 @@ export async function getOverviewMetrics(
   country?: string,
   options: ReadOptions = {},
 ): Promise<OverviewMetrics> {
-  const key = `overview-metrics:v3:${propertyId}:${JSON.stringify([startDate, endDate, appVersion, country])}`;
+  const key = `overview-metrics:v4:${propertyId}:${JSON.stringify([startDate, endDate, appVersion, country])}`;
   return readReport(key, cacheTtlForRange(endDate), options, async () => {
+    // Request only the source metrics required by the six Overview KPI cards.
+    // Sessions per active user and engagement rate are intentionally not requested:
+    // neither is displayed, and sessionsPerActiveUser is unsupported for some properties.
     const metricNames = [
       "activeUsers",
       "newUsers",
       "crashAffectedUsers",
-      "engagementRate",
       "userEngagementDuration",
-      "sessionsPerActiveUser",
       "engagedSessions",
       "sessions",
     ];
@@ -462,9 +463,7 @@ export async function getOverviewMetrics(
     metrics.activeUsers = rawMetrics.activeUsers ?? null;
     metrics.newUsers = rawMetrics.newUsers ?? null;
     metrics.crashAffectedUsers = rawMetrics.crashAffectedUsers ?? null;
-    metrics.engagementRate = rawMetrics.engagementRate ?? null;
     metrics.userEngagementDuration = rawMetrics.userEngagementDuration ?? null;
-    metrics.sessionsPerActiveUser = rawMetrics.sessionsPerActiveUser ?? null;
     const activeUsers = metrics.activeUsers;
     const sessions = rawMetrics.sessions;
     const engagedSessions = rawMetrics.engagedSessions;
