@@ -199,7 +199,7 @@ function metricNumber(value: number | null, digits = 0): string {
 /** Schedule ordinary overview reads. Manual cache invalidation stays user-initiated. */
 function scheduleOverviewRefresh(
   reload: () => Promise<void>,
-  intervalMs = 15 * 60_000,
+  intervalMs = 60_000,
 ) {
   let disposed = false;
   let busy = false;
