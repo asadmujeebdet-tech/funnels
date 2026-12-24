@@ -1,4 +1,4 @@
-import { KeyRound, Grid2X2, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Sun, Workflow } from "lucide-react";
+import { KeyRound, Grid2X2, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
@@ -7,12 +7,6 @@ import { useWorkspace } from "../state/WorkspaceContext";
 import { CommandPalette } from "./CommandPalette";
 
 const PIN_KEY = "journey-analytics-sidebar-pinned";
-
-function timeAgo(date: Date | null, now: number) {
-  if (!date) return "";
-  const minutes = Math.floor((now - date.getTime()) / 60000);
-  return minutes < 1 ? "Refreshed just now" : minutes < 60 ? `Refreshed ${minutes} min ago` : `Refreshed ${Math.floor(minutes / 60)} h ago`;
-}
 
 type Props = PropsWithChildren<{
   profile: Profile | null;
@@ -44,15 +38,13 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === "1"; } catch { return false; } });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef<HTMLDivElement>(null);
   const sidebarExpanded = mobileOpen || pinned || sidebarHovered;
   useEffect(() => { try { localStorage.setItem(PIN_KEY, pinned ? "1" : "0"); } catch { /* ignore */ } }, [pinned]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setPaletteOpen((open) => !open); } };
     window.addEventListener("keydown", onKey);
-    const timer = window.setInterval(() => setNow(Date.now()), 30000);
-    return () => { window.removeEventListener("keydown", onKey); window.clearInterval(timer); };
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => {
     if (!menuOpen) return;
@@ -62,7 +54,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
   }, [menuOpen]);
   const location = useLocation();
-  const { theme, setTheme, refresh, refreshing, toastMessage, lastSynced, reauthRequired } = useWorkspace();
+  const { theme, setTheme, toastMessage, reauthRequired } = useWorkspace();
   const title = pageTitles[location.pathname] ?? "GA4 Journey Analytics";
 
   if (!profile) return <div className="min-h-screen bg-app px-4 py-10 text-primary">{children}</div>;
@@ -104,17 +96,13 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
             
             <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
           </div>
-          {headerCenter && <div className="flex flex-1 items-center justify-center [@container(max-width:48rem)]:order-last [@container(max-width:48rem)]:basis-full">{headerCenter}</div>}
+          {headerCenter && <div className="flex flex-1 items-center justify-center [@container(max-width:34rem)]:order-last [@container(max-width:34rem)]:basis-full [@container(min-width:46rem)]:absolute [@container(min-width:46rem)]:left-1/2 [@container(min-width:46rem)]:-translate-x-1/2">{headerCenter}</div>}
           <div className="flex max-w-full shrink-0 items-center gap-1.5 sm:gap-2">
-            {lastSynced && <span className="hidden text-[11px] text-muted lg:inline" aria-live="polite">{timeAgo(lastSynced, now)}</span>}
             {reauthRequired
               ? <a href={googleAuthUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-2.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 sm:px-3.5"><KeyRound size={14} />Re-authenticate</a>
               : googleConnected
               ? <span className="hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
               : <a href="/api/v1/auth/google" className="inline-flex items-center rounded-lg bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 sm:px-3.5">Connect Google Analytics</a>}
-            <button onClick={() => void refresh()} disabled={refreshing} className="button-secondary !px-2.5 !py-2 text-xs sm:!px-3.5" aria-label="Refresh data">
-              <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} /><span className="hidden sm:inline">{refreshing ? "Refreshing…" : "Refresh Data"}</span>
-            </button>
             <button onClick={() => setTheme(nextTheme)} className="button-secondary !p-2" title={`Theme: ${themeLabel}. Click to switch.`} aria-label={`Theme: ${themeLabel}`}>
               {theme === "dark" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
