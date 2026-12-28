@@ -1,4 +1,4 @@
-import { KeyRound, Grid2X2, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, Workflow } from "lucide-react";
+import { KeyRound, Grid2X2, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Workflow } from "lucide-react";
 import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { Profile } from "../types";
@@ -43,7 +43,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
   const sidebarExpanded = mobileOpen || pinned || sidebarHovered;
   useEffect(() => { try { localStorage.setItem(PIN_KEY, pinned ? "1" : "0"); } catch { /* ignore */ } }, [pinned]);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setPaletteOpen((open) => !open); } };
+    const onKey = (event: KeyboardEvent) => { if (document.querySelector("dialog[open]")) return; if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setPaletteOpen((open) => !open); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -55,13 +55,10 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
   }, [menuOpen]);
   const location = useLocation();
-  const { theme, setTheme, toastMessage, reauthRequired } = useWorkspace();
+  const { toastMessage, reauthRequired } = useWorkspace();
   const title = pageTitles[location.pathname] ?? "GA4 Journey Analytics";
 
   if (!profile) return <div className="min-h-screen bg-app px-4 py-10 text-primary">{children}</div>;
-  const themeLabel = theme === "system" ? "System" : theme === "dark" ? "Dark" : "Light";
-  const nextTheme = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-
   return (
     <div className={`analytics-shell min-h-screen bg-app text-primary ${headerCenter ? "is-overview" : ""}`}>
       {mobileOpen && <button className="fixed inset-0 z-[46] bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
@@ -104,9 +101,6 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
               : googleConnected
               ? <span className="connection-badge hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
               : <a href="/api/v1/auth/google" className="inline-flex items-center rounded-lg bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 sm:px-3.5">Connect Google Analytics</a>}
-            <button onClick={() => setTheme(nextTheme)} className="theme-switch rounded-xl p-2" title={`Theme: ${themeLabel}. Click to switch.`} aria-label={`Theme: ${themeLabel}`}>
-              {theme === "dark" ? <Moon size={16} /> : <Sun size={16} />}
-            </button>
             {playStoreUrl ? <a href={playStoreUrl} target="_blank" rel="noreferrer" aria-label="Open app in Google Play" title="Open in Google Play" className="ml-1 grid h-9 w-9 place-items-center rounded-lg transition hover:bg-surface-soft">
               <svg viewBox="0 0 48 48" className="h-7 w-7" aria-hidden="true">
                 <path fill="#00D6A0" d="M7.2 4.9c-.8.8-1.2 2-1.2 3.6v31c0 1.6.4 2.8 1.2 3.6L25 24 7.2 4.9Z"/>
@@ -121,7 +115,6 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
                 <div className="px-3 py-2"><p className="truncate text-sm font-semibold text-primary">{profile.name || "Account"}</p><p className="truncate text-xs text-muted">{profile.email}</p></div>
                 <div className="my-1 border-t border-line" />
                 <a role="menuitem" href={googleAuthUrl} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-secondary hover:bg-surface-soft hover:text-primary"><KeyRound size={15} />Re-authenticate Google</a>
-                <button role="menuitem" onClick={() => { setTheme(nextTheme); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-secondary hover:bg-surface-soft hover:text-primary">{theme === "dark" ? <Moon size={15} /> : <Sun size={15} />}Theme: {themeLabel}</button>
                 <button role="menuitem" onClick={() => { setMenuOpen(false); onLogout(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 hover:bg-surface-soft"><LogOut size={15} />Sign out</button>
               </div>}
             </div>

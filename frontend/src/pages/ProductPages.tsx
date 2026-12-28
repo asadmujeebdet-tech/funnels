@@ -48,7 +48,7 @@ import { z } from "zod";
 import { AppShell } from "../components/AppShell";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { services, type ApplicationInput, type EventMode } from "../services/api";
-import { addDays, daysAgo, messageFrom, today, todayIn } from "../utils/dates";
+import { addDays, messageFrom, todayIn } from "../utils/dates";
 import { withAdjacentDrop } from "../utils/funnel";
 import { useRegisterRefresh, useWorkspace } from "../state/WorkspaceContext";
 import type { Application, Feature, OverviewData, OverviewMetrics, Profile } from "../types";
@@ -118,7 +118,7 @@ function ApplicationPicker({ apps, value, onChange, id, disabled = false }: { ap
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
   return <div ref={rootRef} className="relative">
-    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}>
+    <button id={id} type="button" className="field flex h-[42px] items-center justify-between gap-2 !py-0 text-left disabled:opacity-60" role="combobox" aria-expanded={open} aria-haspopup="listbox" aria-controls={`${id}-options`} disabled={disabled} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => { if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); } }}>
       {selected ? <span className="flex min-w-0 items-center gap-2"><span className="[&>*]:!h-7 [&>*]:!w-7 [&>*]:!rounded-md"><IconTile app={selected} size="sm" /></span><span className="truncate text-primary">{selected.name}</span></span> : <span className="text-muted">Select an application</span>}
       <ChevronDown size={15} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
     </button>
@@ -554,6 +554,7 @@ export function OverviewPage(props: Props) {
                 onClick={() => { changeSearch(""); searchRef.current?.focus(); }}><X size={15} /></button>}
             </div>
             <div className="journey-controls" role="group" aria-label="User Journey controls">
+              <Link className="new-funnel" aria-label="Create funnel" title="Create funnel" to={`/funnels?app=${encodeURIComponent(appId)}&create=1`}><Plus size={16} /><span>Create funnel</span></Link>
               <label className="journey-sort" data-active={sortMode !== "default"}>
                 <ArrowUpDown size={15} aria-hidden="true" />
                 <select id="funnel-sort" aria-label="Sort funnels and events by total users" value={sortMode}
@@ -580,7 +581,7 @@ export function OverviewPage(props: Props) {
           {endDate === anchorToday && <p className="mt-1.5 text-xs text-secondary">Today’s GA4 data is still processing.</p>}
         </div>
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? (
-          <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card>
+          <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}&create=1`}><Plus size={15} /> Create Funnel</Link>} /></Card>
         ) : !orderedFunnels.length ? (
           <Card><div role="status"><Empty title="No matching funnels or events" description="Try another name or clear your search."
             action={<button type="button" className="button-secondary" onClick={() => changeSearch("")}>Clear search</button>} /></div></Card>
@@ -691,78 +692,240 @@ function FunnelSection({ sortMode, funnel, expanded, onToggle, onEdit }: {
 
 const funnelSchema = z.object({ appId: z.string().min(1, "Select an application"), name: z.string().trim().min(1, "Enter a funnel name").max(120), events: z.array(z.string().trim().min(1).max(200)).min(1).max(500) });
 
+type SavedFunnel = { app: Application; feature: Feature };
+const eventKey = (value: string) => value.trim().toLowerCase();
+
+function FunnelEditor({ apps, initialApp, existing, saved, connected, onSave, onClose }: {
+  apps: Application[];
+  initialApp: Application;
+  existing?: Feature;
+  saved: SavedFunnel[];
+  connected: boolean;
+  onSave: (row: SavedFunnel) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const stepsList = useRef<HTMLOListElement>(null);
+  const [appId, setAppId] = useState(initialApp.id);
+  const app = apps.find((item) => item.id === appId);
+  const canCheck = Boolean(app?.ga4PropertyId && connected);
+  const [name, setName] = useState(existing?.name ?? "");
+  const [original] = useState(() => (existing?.events ?? []).slice().sort((a,b) => a.position - b.position).map(e => e.eventName).join("\n"));
+  const [text, setText] = useState(original);
+  const [query, setQuery] = useState("");
+  const [manual, setManual] = useState(!canCheck);
+  const [library, setLibrary] = useState<string[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const [undo, setUndo] = useState<string | null>(null);
+  const saveLock = useRef(false);
+
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    el.querySelector<HTMLInputElement>("#funnel-name")?.focus();
+    return () => el.close();
+  }, []);
+  useEffect(() => {
+    if (!canCheck) return;
+    let cancelled = false;
+    async function read() {
+      const zone = await services.ga4TimeZone(appId).catch(() => null);
+      if (cancelled) return;
+      const end = todayIn(zone?.timeZone);
+      const names = await services.discoverEvents(appId, addDays(end, -29), end, "");
+      if (!cancelled) setLibrary(names);
+    }
+    void read().catch(err => { if (!cancelled) setLoadError(messageFrom(err)); });
+    return () => { cancelled = true; };
+  }, [appId, canCheck, retry]);
+
+  const steps = useMemo(() => text.split(/\r?\n/).map(s => s.trim()).filter(Boolean), [text]);
+  const selected = new Set(steps.map(eventKey));
+  const duplicates = steps.length - selected.size;
+  const known = useMemo(() => new Set(library?.map(eventKey)), [library]);
+  const unseen = library ? steps.filter(step => !known.has(eventKey(step))).length : 0;
+  const filtered = useMemo(() => (library ?? []).filter(e => eventKey(e).includes(eventKey(query))), [library, query]);
+  const nameTaken = saved.some(row => row.app.id === appId && row.feature.id !== existing?.id && eventKey(row.feature.name) === eventKey(name));
+  const changed = steps.join("\n") !== original;
+  const needsCheck = canCheck && !library && (!existing || changed);
+  const needsFix = steps.length > 500 ? "Use up to 500 steps." : steps.some(s => s.length > 200) ? "Each event name can have up to 200 characters." : "";
+  const problem = nameTaken ? "This application already has a funnel with that name." : needsFix;
+  const close = () => {
+    if (saving) return;
+    if (name !== (existing?.name ?? "") || changed) setDiscard(true);
+    else onClose();
+  };
+  const replaceSteps = (next: string[]) => {
+    setUndo(text);
+    setSaveError("");
+    setText(next.join("\n"));
+  };
+  const add = (eventName: string) => {
+    if (selected.has(eventKey(eventName)) || steps.length >= 500) return;
+    replaceSteps([...steps, eventName]);
+    requestAnimationFrame(() => { const list = stepsList.current; if (list) list.scrollTop = list.scrollHeight; });
+  };
+  const move = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || to >= steps.length || from >= steps.length) return;
+    const next = [...steps];
+    next.splice(to, 0, next.splice(from, 1)[0]!);
+    replaceSteps(next);
+    requestAnimationFrame(() => stepsList.current?.children[to]?.scrollIntoView({ block: "nearest" }));
+  };
+  const disabled = !app || !name.trim() || !steps.length || Boolean(duplicates || problem || needsCheck) || saving;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (disabled || !app || saveLock.current || discard) return;
+    const parsed = funnelSchema.safeParse({ appId, name, events: steps });
+    if (!parsed.success) { setSaveError(parsed.error.issues[0]?.message ?? "Check your funnel details."); return; }
+    saveLock.current = true;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const feature = existing
+        ? await services.updateFeature(existing.id, parsed.data.name, parsed.data.events)
+        : await services.createFeature(appId, parsed.data.name, parsed.data.events);
+      onSave({ app, feature });
+    } catch (err) { setSaveError(messageFrom(err)); }
+    finally { saveLock.current = false; setSaving(false); }
+  };
+
+  return <dialog ref={dialog} id="funnel-editor" aria-labelledby="builder-title"
+    onCancel={e => { e.preventDefault(); if (discard) setDiscard(false); else close(); }}>
+    <form onSubmit={submit}>
+      <div className="builder-head">
+        <span className="builder-symbol"><Workflow size={21} /></span>
+        <h2 id="builder-title">{existing ? "Edit funnel" : "Create funnel"}</h2>
+        <button type="button" className="builder-icon" aria-label="Close editor" disabled={saving} onClick={close}><X size={19} /></button>
+      </div>
+      {discard ? <div className="builder-confirm">
+        <h3>Discard your changes?</h3><p>Your unsaved funnel changes will be lost.</p>
+        <div><button type="button" className="button-secondary" autoFocus onClick={() => setDiscard(false)}>Keep editing</button>
+        <button type="button" className="button-danger" onClick={onClose}>Discard changes</button></div>
+      </div> : <>
+        <fieldset disabled={saving} className="builder-body">
+          <div className="builder-details">
+            <div><label className="label" htmlFor="funnel-app">Application</label>
+              <ApplicationPicker id="funnel-app" apps={apps} value={appId} disabled={Boolean(existing) || saving} onChange={id => {
+                if (id === appId) return;
+                setAppId(id); setQuery(""); setLibrary(null); setLoadError(""); setSaveError("");
+                setManual(!connected || !apps.find(a => a.id === id)?.ga4PropertyId);
+              }} />
+            </div>
+            <div><label className="label" htmlFor="funnel-name">Funnel name</label>
+              <input id="funnel-name" className="field" maxLength={120} required autoComplete="off" value={name} aria-invalid={nameTaken}
+                placeholder="e.g. First-time onboarding" onChange={e => { setName(e.target.value); setSaveError(""); }} />
+            </div>
+          </div>
+          <div className="builder-columns">
+            <section aria-label="Add events" className="builder-source">
+              <div className="builder-tabs">
+                <button type="button" disabled={!canCheck} aria-pressed={!manual} onClick={() => setManual(false)}>GA4 events</button>
+                <button type="button" aria-pressed={manual} onClick={() => setManual(true)}>Paste list</button>
+              </div>
+              {manual ? <>
+                <label className="builder-hint" htmlFor="funnel-events">Edit the full sequence, one event per line. Blank lines are ignored.</label>
+                <textarea className="field" id="funnel-events" spellCheck={false} value={text} placeholder={"Splash_launch\nOnboarding_started\nHome_screen_launch"}
+                  onChange={e => { setText(e.target.value); setSaveError(""); setUndo(null); }} />
+              </> : <>
+                <label className="builder-search"><Search size={16} /><input type="search" aria-label="Search GA4 events" value={query} placeholder="Search GA4 events"
+                  onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); } if (e.key === "Enter") {
+                    e.preventDefault(); const match = filtered.find(n => !selected.has(eventKey(n))); if (match) add(match);
+                  } }} /></label>
+                <div className="builder-hint">{library ? filtered.length.toLocaleString() + " events · Last 30 days" : loadError ? "GA4 events unavailable" : "Loading events…"}</div>
+                <div className="builder-catalog">
+                  {filtered.slice(0,150).map(n => {
+                    const picked = selected.has(eventKey(n));
+                    return <button type="button" key={n} aria-label={(picked ? "Added " : "Add ") + n} disabled={picked || steps.length >= 500}
+                      data-selected={picked} onClick={() => add(n)}><span>{n}</span>{picked ? <Check size={16} /> : <Plus size={16} />}</button>;
+                  })}
+                  {filtered.length > 150 && <p className="builder-hint">Showing the first 150 matches. Type more to narrow the search.</p>}
+                  {library && !filtered.length && <p className="builder-hint">No matches. Try another search or use Paste list.</p>}
+                </div>
+              </>}
+            </section>
+            <section className="builder-target" aria-label="Funnel steps">
+              <div className="builder-section-title"><h3>Funnel steps</h3><span>{steps.length} / 500</span>
+                {undo !== null && <button type="button" onClick={() => { setText(undo); setUndo(null); }}>Undo</button>}
+              </div>
+              {!steps.length ? <div className="builder-empty">
+                <Workflow size={32} /><h3>Add your first event</h3>
+                <p>{manual ? "Enter one event per line to preview your funnel." : "Select an event or paste a list to start your funnel."}</p>
+              </div> : <>
+                <p className="builder-hint">Use the arrows or drag steps to change their order.</p>
+                <ol className="builder-steps" ref={stepsList}>
+                  {steps.map((step,i) => {
+                    const missing = library && !known.has(eventKey(step));
+                    return <li key={i} draggable={!saving} data-over={over === i && drag !== i}
+                      onDragStart={e => { e.dataTransfer.setData("text/plain",step); setDrag(i); }}
+                      onDragOver={e => { if (drag !== null) { e.preventDefault(); setOver(i); } }}
+                      onDrop={e => { e.preventDefault(); if (drag !== null) move(drag,i); setDrag(null); setOver(null); }}
+                      onDragEnd={() => { setDrag(null); setOver(null); }}>
+                      <GripVertical size={15} className="builder-grip" /><span className="builder-number">{i+1}</span>
+                      <div className="builder-stepname">{step}{missing && <small>Not seen in 30 days</small>}</div>
+                      <button type="button" className="builder-icon" aria-label={"Move " + step + " up"} disabled={!i} onClick={() => move(i,i-1)}><ArrowUp size={15} /></button>
+                      <button type="button" className="builder-icon" aria-label={"Move " + step + " down"} disabled={i === steps.length-1} onClick={() => move(i,i+1)}><ArrowDown size={15} /></button>
+                      <button type="button" className="builder-icon remove" aria-label={"Remove " + step} onClick={() => replaceSteps(steps.filter((_,j) => i!==j))}><X size={16} /></button>
+                    </li>;
+                  })}
+                </ol>
+              </>}
+            </section>
+          </div>
+        </fieldset>
+        <div className="builder-bottom">
+          {loadError && <div className="builder-notice" role="alert">{loadError}
+            <button type="button" disabled={saving} onClick={() => { setLoadError(""); setRetry(x=>x+1); }}>Retry GA4</button></div>}
+          {(saveError || problem) && <div className="builder-error" role="alert">{saveError || problem}</div>}
+          {duplicates > 0 && <div className="builder-notice" role="alert">{duplicates} duplicate {duplicates === 1 ? "event" : "events"}.
+            <button type="button" disabled={saving} onClick={() => {
+              const seen = new Set<string>();
+              replaceSteps(steps.filter(s => { const key = eventKey(s); if (seen.has(key)) return false; seen.add(key); return true; }));
+            }}>Remove duplicates</button></div>}
+          <div className="builder-actions">
+            <span role="status">{!canCheck ? "Manual entry · GA4 unavailable" : !library ? loadError ? "GA4 check unavailable" : "Checking GA4…" : !steps.length ? "GA4 connected" : unseen ? (steps.length-unseen)+" matched · "+unseen+" not seen in 30 days" : "All steps matched in GA4"}</span>
+            <button type="button" disabled={saving} className="button-secondary" onClick={close}>Cancel</button>
+            <button className="button-primary" type="submit" disabled={disabled}>{saving ? "Saving…" : existing ? "Save changes" : "Create funnel"}</button>
+          </div>
+        </div>
+      </>}
+    </form>
+  </dialog>;
+}
+
 export function FunnelsPage(props: Props) {
-  const { apps, loading: appsLoading } = useApplications();
+  const { apps, loading: appsLoading, error: appsError } = useApplications();
   const [features, setFeatures] = useState<Array<{ app: Application; feature: Feature }>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [appId, setAppId] = useState("");
-  const [name, setName] = useState("");
-  const [eventText, setEventText] = useState("");
-  const [startDate] = useState(daysAgo(29));
-  const [endDate] = useState(today());
-  const [knownEvents, setKnownEvents] = useState<string[] | null>(null);
-  const [validated, setValidated] = useState(false);
-  const [editing, setEditing] = useState("");
-  const [editorOpen, setEditorOpen] = useState(false);
   const [expandedApps, setExpandedApps] = useState<Record<string, boolean>>({});
   const [reordering, setReordering] = useState("");
   const [draggingFunnelId, setDraggingFunnelId] = useState("");
   const [dragOverFunnelId, setDragOverFunnelId] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useWorkspace();
-  const app = apps.find((item) => item.id === appId);
-  const inputEvents = useMemo(() => eventText.split(/\r?\n/).map((event) => event.trim()).filter(Boolean), [eventText]);
-  const uniqueEvents = inputEvents;
-  const duplicateEvents = useMemo(() => {
-    const seen = new Set<string>();
-    return [...new Set(inputEvents.filter((event) => {
-      const normalized = event.toLocaleLowerCase();
-      if (seen.has(normalized)) return true;
-      seen.add(normalized);
-      return false;
-    }))];
-  }, [inputEvents]);
-  const knownEventNames = useMemo(() => new Set((knownEvents ?? []).map((event) => event.toLocaleLowerCase())), [knownEvents]);
-  const missingEvents = knownEvents ? uniqueEvents.filter((event) => !knownEventNames.has(event.toLocaleLowerCase())) : [];
-  const matchedEvents = knownEvents ? uniqueEvents.filter((event) => knownEventNames.has(event.toLocaleLowerCase())) : [];
-
+  const loadSequence = useRef(0);
   const loadFeatures = useCallback(async () => {
+    const request = ++loadSequence.current;
     if (!apps.length) { setFeatures([]); return; }
     setLoading(true);
     try {
       const result = await Promise.all(apps.map(async (selectedApp) => (await services.features(selectedApp.id)).map((feature) => ({ app: selectedApp, feature }))));
+      if (request !== loadSequence.current) return;
       setFeatures(result.flat());
       setError("");
-    } catch (loadError) { setError(messageFrom(loadError)); throw loadError; }
-    finally { setLoading(false); }
+    } catch (loadError) { if (request === loadSequence.current) setError(messageFrom(loadError)); throw loadError; }
+    finally { if (request === loadSequence.current) setLoading(false); }
   }, [apps]);
-  useEffect(() => { if (!appId && apps[0]) setAppId(searchParams.get("app") ?? apps[0].id); }, [apps, appId, searchParams]);
   useEffect(() => { void loadFeatures().catch(() => undefined); }, [loadFeatures]);
   useRegisterRefresh(loadFeatures, [loadFeatures]);
-  useEffect(() => {
-    if (!editorOpen) return;
-    const esc = (event: KeyboardEvent) => { if (event.key === "Escape") closeEditorRef.current(); };
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [editorOpen]);
-
-  useEffect(() => {
-    const editId = searchParams.get("edit");
-    if (!editId) { setEditing(""); return; }
-    const row = features.find((item) => item.feature.id === editId);
-    if (!row) return;
-    setEditorOpen(true);
-    setEditing(editId);
-    setAppId(row.app.id);
-    setName(row.feature.name);
-    setEventText(row.feature.events.slice().sort((a, b) => a.position - b.position).map((event) => event.eventName).join("\n"));
-    setKnownEvents(null);
-    setValidated(true);
-  }, [features, searchParams]);
-
   const filteredFeatures = features.filter((row) => row.feature.name.toLowerCase().includes((searchParams.get("search") ?? "").trim().toLowerCase()));
   const appGroups = useMemo(() => apps.map((selectedApp) => {
     const allRows = features.filter((row) => row.app.id === selectedApp.id)
@@ -770,48 +933,29 @@ export function FunnelsPage(props: Props) {
     return { app: selectedApp, allRows, rows: allRows.filter((row) => filteredFeatures.some((match) => match.feature.id === row.feature.id)) };
   }).filter((group) => group.rows.length > 0), [apps, features, filteredFeatures]);
 
-  const closeEditorRef = useRef<() => void>(() => undefined);
-  const closeEditor = () => {
-    setEditorOpen(false);
-    setEditing(""); setName(""); setEventText(""); setKnownEvents(null); setValidated(false);
-    const next = new URLSearchParams(searchParams); next.delete("edit"); setSearchParams(next, { replace: true });
-  };
-  closeEditorRef.current = closeEditor;
-  const openCreateEditor = () => { closeEditor(); setError(""); setEditorOpen(true); };
-  const validateEvents = async () => {
-    if (!appId || !app?.ga4PropertyId) { setError("Select an app with a GA4 Property ID to validate events."); return; }
-    setBusy(true); setError("");
-    try { setKnownEvents(await services.discoverEvents(appId, startDate, endDate, "")); setValidated(true); }
-    catch (validationError) { setError(messageFrom(validationError)); }
-    finally { setBusy(false); }
-  };
-  const saveFunnel = async (event: FormEvent) => {
-    event.preventDefault();
-    if (duplicateEvents.length > 0) { setError("Duplicate events found (event names are case-insensitive): " + duplicateEvents.join(", ") + ". Remove duplicates before saving."); return; }
-    const parsed = funnelSchema.safeParse({ appId, name, events: uniqueEvents });
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Complete all required fields."); return; }
-    const duplicateName = features.find((row) =>
-      row.app.id === appId &&
-      row.feature.id !== editing &&
-      row.feature.name.trim().toLocaleLowerCase() === parsed.data.name.trim().toLocaleLowerCase()
-    );
-    if (duplicateName) {
-      setError(`A funnel named "${duplicateName.feature.name}" already exists for this application. Edit the saved funnel or choose a different name.`);
-      return;
+  const editing = searchParams.get("edit");
+  const current = editing ? features.find(row => row.feature.id === editing) : undefined;
+  const [lastApp] = useState(() => { try { return localStorage.getItem(SELECTED_APP_KEY); } catch { return null; } });
+  const initialApp = current?.app ?? apps.find(a => a.id === searchParams.get("app")) ?? apps.find(a => a.id === lastApp) ?? apps[0];
+  const closeEditor = (row?: SavedFunnel) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("edit");
+    next.delete("create");
+    if (row) {
+      next.set("app", row.app.id);
+      next.delete("search");
+      setFeatures(items => [...items.filter(item => item.feature.id !== row.feature.id), row]);
+      if (loading) void loadFeatures().catch(() => undefined);
+      setExpandedApps(items => ({ ...items, [row.app.id]: true }));
+      toast(editing ? "Funnel updated." : "Funnel created.");
     }
-    if (!validated && props.googleConnected && app?.ga4PropertyId) { setError("Validate events before saving this funnel."); return; }
-    setBusy(true); setError("");
-    try {
-      const feature = editing ? await services.updateFeature(editing, parsed.data.name, parsed.data.events) : await services.createFeature(appId, parsed.data.name, parsed.data.events);
-      setFeatures((current) => {
-        const without = current.filter((row) => row.feature.id !== feature.id);
-        const targetApp = apps.find((item) => item.id === appId)!;
-        return [...without, { app: targetApp, feature }];
-      });
-      toast(editing ? "Funnel updated successfully." : "Funnel saved successfully.");
-      closeEditor();
-    } catch (saveError) { setError(messageFrom(saveError)); }
-    finally { setBusy(false); }
+    setSearchParams(next, { replace: true });
+  };
+  const openCreateEditor = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("edit");
+    next.set("create", "1");
+    setSearchParams(next, { replace: true });
   };
   const deleteFunnel = async () => {
     if (!pendingDelete) return;
@@ -822,14 +966,6 @@ export function FunnelsPage(props: Props) {
       toast("Funnel deleted.");
       setPendingDelete(null);
     } catch (deleteError) { setError(messageFrom(deleteError)); }
-  };
-  const reorderEvents = (index: number, delta: number) => {
-    const next = [...uniqueEvents];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target]!, next[index]!];
-    setEventText(next.join("\n"));
-    setValidated(true);
   };
   const persistFunnelOrder = async (appKey: string, orderedRows: Array<{ app: Application; feature: Feature }>) => {
     const ids = orderedRows.map((item) => item.feature.id);
@@ -857,60 +993,20 @@ export function FunnelsPage(props: Props) {
 
   return (
     <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}>
-      <PageTitle title="Funnels" action={<button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl" onClick={openCreateEditor}><Plus size={16} /> Create Funnel</button>} />
-      {error && <div className="mb-4 animate-rise"><Alert>{error}<button className="ml-auto" onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></Alert></div>}
-      {editorOpen && <div className="fixed inset-0 z-[60] bg-slate-950/40" aria-hidden="true" onMouseDown={closeEditor} />}
-      {editorOpen && <div id="funnel-editor" role="dialog" aria-modal="true" aria-label={editing ? "Edit funnel" : "Create funnel"} className="fixed inset-y-0 right-0 z-[65] w-full max-w-2xl overflow-y-auto bg-app p-3 shadow-2xl animate-rise sm:p-4">
-        <Card className="overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-            <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Workflow size={16} /></span><h2 className="text-base font-semibold text-primary">{editing ? "Edit Funnel" : "Create a Funnel"}</h2></div><p className="mt-1 text-xs text-secondary">Choose an app, name your funnel, and add GA4 events in the order users should complete them.</p></div>
-            <button className="button-secondary !px-2.5 !py-2 !text-xs" onClick={closeEditor}><X size={14} />Close</button>
-          </div>
-          <form onSubmit={(event) => void saveFunnel(event)} className="space-y-5 p-5 sm:p-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div><label className="label" htmlFor="funnel-app">Application</label><ApplicationPicker id="funnel-app" apps={apps} value={appId} disabled={Boolean(editing)} onChange={(value) => { setAppId(value); setKnownEvents(null); setValidated(false); }} /></div>
-              <div><label className="label" htmlFor="funnel-name">Funnel Name</label><input id="funnel-name" className="field" maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Onboarding Journey" /></div>
-            </div>
-            <div><div className="mb-2 flex items-center justify-between"><label className="label mb-0" htmlFor="funnel-events">GA4 Events</label><span className="rounded-full bg-surface-soft px-2.5 py-1 text-[11px] font-semibold tabular-nums text-secondary">{inputEvents.length} events</span></div><textarea id="funnel-events" className="field min-h-[180px] resize-y font-mono text-[13px] leading-6" value={eventText} onChange={(event) => { setEventText(event.target.value); setValidated(false); }} placeholder={"Enter one GA4 event name per line\n\nExample:\nsplash_launch\nonboarding_started\nonboarding_next\nonboarding_completed"} /><p className="mt-2 text-xs leading-5 text-muted">Add 1–500 events. Blank lines are ignored, original event spelling is preserved, and duplicate detection is case-insensitive.</p></div>
-
-            {(validated || duplicateEvents.length > 0) && <div className="animate-rise overflow-hidden rounded-xl border border-line bg-surface">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Check size={16} /></span><div><p className="text-sm font-semibold text-primary">Event Validation</p><p className="text-[11px] text-secondary">{validated ? "Review matching and missing GA4 events." : "Duplicate event names need attention."}</p></div></div><span className={"rounded-full px-2.5 py-1 text-[10px] font-semibold " + (duplicateEvents.length ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300")}>{duplicateEvents.length ? "Needs attention" : knownEvents ? "Validation complete" : "Not validated"}</span></div>
-              <div className="grid grid-cols-3 gap-2 p-3 sm:gap-3 sm:p-4">
-                <div className="rounded-lg bg-emerald-50/80 p-3 dark:bg-emerald-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Matched</p><p className="mt-1 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{knownEvents ? matchedEvents.length : "—"}</p></div>
-                <div className="rounded-lg bg-amber-50/80 p-3 dark:bg-amber-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Not found</p><p className="mt-1 text-xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{knownEvents ? missingEvents.length : "—"}</p></div>
-                <div className="rounded-lg bg-rose-50/80 p-3 dark:bg-rose-950/25"><p className="text-[10px] font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Duplicates</p><p className="mt-1 text-xl font-bold tabular-nums text-rose-700 dark:text-rose-300">{duplicateEvents.length}</p></div>
-              </div>
-              {duplicateEvents.length > 0 && <div className="mx-3 mb-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200"><p className="font-semibold">Duplicate event names (case-insensitive)</p><p className="mt-1">{duplicateEvents.join(", ")}. Remove one occurrence of each duplicate before saving.</p></div>}
-              {validated && uniqueEvents.length > 0 && <div className="border-t border-line">
-                <div className="flex items-center justify-between px-4 py-3"><p className="text-xs font-semibold text-primary">Ordered event list</p><span className="text-[10px] text-muted">Use arrows to adjust event sequence</span></div>
-                <ol className="max-h-72 divide-y divide-line overflow-y-auto">{uniqueEvents.map((eventName, index) => {
-                  const matched = Boolean(knownEvents && knownEventNames.has(eventName.toLocaleLowerCase()));
-                  const duplicate = duplicateEvents.some((item) => item.toLocaleLowerCase() === eventName.toLocaleLowerCase());
-                  return <li key={eventName + "-" + index} className="flex items-center gap-2 px-4 py-2.5 transition-colors hover:bg-surface-soft/60">
-                    <span className="w-6 text-xs tabular-nums text-muted">{index + 1}</span><span className="min-w-0 flex-1 truncate font-mono text-xs text-primary">{eventName}</span>
-                    <span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (duplicate ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" : matched ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300")}>{duplicate ? "Duplicate" : !knownEvents ? "Not validated" : matched ? "Matched" : "Not found"}</span>
-                    <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " up"} disabled={index === 0} onClick={() => reorderEvents(index, -1)}><ArrowUp size={13} /></button>
-                    <button type="button" className="rounded p-1 text-muted transition hover:bg-surface-soft disabled:opacity-30" aria-label={"Move " + eventName + " down"} disabled={index === uniqueEvents.length - 1} onClick={() => reorderEvents(index, 1)}><ArrowDown size={13} /></button>
-                    <button type="button" className="rounded p-1 text-muted transition hover:bg-rose-50 hover:text-rose-600" aria-label={"Remove " + eventName} onClick={() => setEventText(uniqueEvents.filter((_, position) => position !== index).join("\n"))}><X size={13} /></button>
-                  </li>;
-                })}</ol>
-              </div>}
-            </div>}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-              <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-violet-700 hover:to-indigo-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-45" disabled={!app?.ga4PropertyId || !props.googleConnected || busy || !uniqueEvents.length} onClick={() => void validateEvents()}>{busy ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{knownEvents ? "Revalidate Events" : "Validate Events"}</button>
-              <div className="flex gap-2"><button type="button" className="button-secondary" onClick={closeEditor}>Cancel</button><button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 ring-1 ring-emerald-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:from-emerald-700 hover:to-teal-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-45" disabled={busy || appsLoading}>{busy ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{busy ? "Saving…" : editing ? "Save Changes" : "Save Funnel"}</button></div>
-            </div>
-          </form>
-        </Card>
-      </div>}
+      <PageTitle title="Funnels" action={apps.length
+        ? <button className="button-primary" onClick={openCreateEditor}><Plus size={16} /> Create funnel</button>
+        : !appsLoading && <Link className="button-primary" to="/apps">Manage apps</Link>} />
+      {(error || appsError) && <div className="mb-4"><Alert>{error || appsError}</Alert></div>}
+      {initialApp && (current || (!editing && searchParams.get("create") === "1")) &&
+        <FunnelEditor key={editing ?? "new"} apps={apps} initialApp={initialApp} existing={current?.feature} saved={features}
+          connected={Boolean(props.googleConnected)} onSave={closeEditor} onClose={() => closeEditor()} />}
 
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={16} /></span><h2 className="text-base font-semibold text-primary">Saved Funnels</h2></div><p className="mt-1 text-xs text-secondary">{features.length} funnels across {new Set(features.map((row) => row.app.id)).size} apps</p></div>
           <div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div>
         </div>
-        {loading || appsLoading ? <Skeleton rows={4} /> : !appGroups.length
+        {loading || appsLoading ? <Skeleton rows={4} /> : !apps.length ? <Empty title="Add an application first" description="Connect an app to start building funnels." /> : !appGroups.length
           ? <Empty title={features.length ? "No funnels match your search" : "No funnels created yet"} description={features.length ? "Try another search term." : "Your saved funnels will appear here, grouped by application, as soon as you create one."} action={!features.length ? <button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create your first funnel</button> : undefined} />
           : <div className="overflow-x-auto"><table className="resp-table w-full min-w-[640px] text-left text-sm">
             <thead className="bg-surface-soft text-xs font-semibold uppercase tracking-wide text-secondary"><tr><th className="px-5 py-3.5 font-bold">App Name</th><th className="px-5 py-3.5 font-bold">Creation Date</th><th className="px-5 py-3.5 text-right font-bold">Actions</th></tr></thead>
@@ -932,7 +1028,7 @@ export function FunnelsPage(props: Props) {
                     <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-primary">{row.feature.name}</p><p className="mt-0.5 text-[11px] text-muted">{row.feature.events.length} events · Created {row.feature.createdAt ? new Date(row.feature.createdAt).toLocaleDateString() : "date unavailable"}</p></div>
                     <div className="flex items-center gap-1">
 
-                      <button className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); setAppId(row.app.id); setSearchParams(next); }} title="Edit" aria-label={"Edit " + row.feature.name}><Pencil size={14} /></button>
+                      <button className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); next.delete("create"); setSearchParams(next); }} title="Edit" aria-label={"Edit " + row.feature.name}><Pencil size={14} /></button>
                       <button className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={"Delete " + row.feature.name}><Trash2 size={14} /></button>
                       <Link className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={"/overview?app=" + encodeURIComponent(row.app.id)} title="View funnel analytics" aria-label={"View " + row.feature.name + " analytics"}><ArrowRight size={14} /></Link>
                     </div>

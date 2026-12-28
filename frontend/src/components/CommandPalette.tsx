@@ -1,15 +1,13 @@
-import { CornerDownLeft, LayoutDashboard, Moon, Search, Sun, Workflow, Grid2X2, LogOut, type LucideIcon } from "lucide-react";
+import { CornerDownLeft, LayoutDashboard, Search, Workflow, Grid2X2, LogOut, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { services } from "../services/api";
-import { useWorkspace } from "../state/WorkspaceContext";
 import type { Application } from "../types";
 
 type Item = { id: string; label: string; hint: string; icon: LucideIcon; run: () => void };
 
 export function CommandPalette({ open, onClose, onLogout }: { open: boolean; onClose: () => void; onLogout: () => void }) {
   const navigate = useNavigate();
-  const { theme, setTheme } = useWorkspace();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [apps, setApps] = useState<Application[]>([]);
@@ -29,10 +27,9 @@ export function CommandPalette({ open, onClose, onLogout }: { open: boolean; onC
       { id: "funnels", label: "Go to Funnels", hint: "Page", icon: Workflow, run: go("/funnels") },
       { id: "apps", label: "Go to Manage Apps", hint: "Page", icon: Grid2X2, run: go("/apps") },
       ...apps.map((app) => ({ id: `app-${app.id}`, label: `Open ${app.name}`, hint: "App", icon: LayoutDashboard, run: go(`/overview?app=${encodeURIComponent(app.id)}`) })),
-      { id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", hint: "Action", icon: theme === "dark" ? Sun : Moon, run: () => { setTheme(theme === "dark" ? "light" : "dark"); onClose(); } },
       { id: "logout", label: "Sign out", hint: "Action", icon: LogOut, run: () => { onClose(); onLogout(); } },
     ];
-  }, [apps, navigate, onClose, onLogout, setTheme, theme]);
+  }, [apps, navigate, onClose, onLogout]);
 
   const results = items.filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
   useEffect(() => setActive(0), [query]);
