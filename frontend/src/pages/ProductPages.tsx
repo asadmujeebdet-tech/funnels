@@ -45,6 +45,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
+import { ActionIllustration } from "../components/ActionIllustration";
 import { AppShell } from "../components/AppShell";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { services, type ApplicationInput, type EventMode } from "../services/api";
@@ -519,7 +520,7 @@ export function OverviewPage(props: Props) {
           <DateRangePicker start={startDate} end={endDate} max={anchorToday} onChange={(from, to) => setRange({ start: from, end: to })} />
         </div>
       </div>
-      {loading && <div className="filter-progress" role="status" aria-label="Applying filters"><span /></div>}
+      {loading && <div className="filter-progress" aria-hidden="true"><span /></div>}
     </section>
   );
 
@@ -529,6 +530,7 @@ export function OverviewPage(props: Props) {
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
         <div className="overview-workspace">
+          {loading && <div className="action-filter" role="status"><ActionIllustration kind="filter"/><div><strong>Applying filters</strong><p>Loading analytics…</p></div></div>}
           <div className="overview-metrics" aria-busy={loading}
             role="group" aria-label="App metrics for all sessions" title="App metrics for all sessions">
             {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} />)}
@@ -804,6 +806,7 @@ function FunnelEditor({ apps, initialApp, existing, saved, connected, onSave, on
         <h2 id="builder-title">{existing ? "Edit funnel" : "Create funnel"}</h2>
         <button type="button" className="builder-icon" aria-label="Close editor" disabled={saving} onClick={close}><X size={19} /></button>
       </div>
+      {saving && <div className="action-saving" role="status"><ActionIllustration kind="create"/><strong>{existing ? "Updating funnel" : "Creating funnel"}</strong><p>Saving your ordered events…</p></div>}
       {discard ? <div className="builder-confirm">
         <h3>Discard your changes?</h3><p>Your unsaved funnel changes will be lost.</p>
         <div><button type="button" className="button-secondary" autoFocus onClick={() => setDiscard(false)}>Keep editing</button>
@@ -909,6 +912,10 @@ export function FunnelsPage(props: Props) {
   const [draggingFunnelId, setDraggingFunnelId] = useState("");
   const [dragOverFunnelId, setDragOverFunnelId] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deletingFunnel, setDeletingFunnel] = useState(false);
+  const deleteLock = useRef(false);
+  const [completed, setCompleted] = useState<"create" | "delete" | null>(null);
+  useEffect(() => { if (!completed) return; const timer = setTimeout(() => setCompleted(null), 1800); return () => clearTimeout(timer); }, [completed]);
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useWorkspace();
   const loadSequence = useRef(0);
@@ -917,7 +924,11 @@ export function FunnelsPage(props: Props) {
     if (!apps.length) { setFeatures([]); return; }
     setLoading(true);
     try {
-      const result = await Promise.all(apps.map(async (selectedApp) => (await services.features(selectedApp.id)).map((feature) => ({ app: selectedApp, feature }))));
+      const result: SavedFunnel[][] = [];
+      for (const selectedApp of apps) {
+        if (request !== loadSequence.current) return;
+        result.push((await services.features(selectedApp.id)).map(feature => ({ app: selectedApp, feature })));
+      }
       if (request !== loadSequence.current) return;
       setFeatures(result.flat());
       setError("");
@@ -948,6 +959,7 @@ export function FunnelsPage(props: Props) {
       if (loading) void loadFeatures().catch(() => undefined);
       setExpandedApps(items => ({ ...items, [row.app.id]: true }));
       toast(editing ? "Funnel updated." : "Funnel created.");
+      if (!editing) setCompleted("create");
     }
     setSearchParams(next, { replace: true });
   };
@@ -958,14 +970,20 @@ export function FunnelsPage(props: Props) {
     setSearchParams(next, { replace: true });
   };
   const deleteFunnel = async () => {
-    if (!pendingDelete) return;
+    if (!pendingDelete || deleteLock.current) return;
+    deleteLock.current = true;
+    setDeletingFunnel(true);
+    setError("");
     try {
       await services.deleteFeature(pendingDelete.id);
       setFeatures((current) => current.filter((row) => row.feature.id !== pendingDelete.id));
       if (editing === pendingDelete.id) closeEditor();
+      if (loading) void loadFeatures().catch(() => undefined);
       toast("Funnel deleted.");
+      setCompleted("delete");
       setPendingDelete(null);
-    } catch (deleteError) { setError(messageFrom(deleteError)); }
+    } catch (deleteError) { setError(messageFrom(deleteError)); setPendingDelete(null); }
+    finally { deleteLock.current = false; setDeletingFunnel(false); }
   };
   const persistFunnelOrder = async (appKey: string, orderedRows: Array<{ app: Application; feature: Feature }>) => {
     const ids = orderedRows.map((item) => item.feature.id);
@@ -1039,11 +1057,12 @@ export function FunnelsPage(props: Props) {
           </table></div>}
       </Card>
 
-      {pendingDelete && <ConfirmDialog title="Delete funnel?" description={"Delete “" + pendingDelete.name + "” and its ordered events? This action cannot be undone."} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
+      {completed && <div className="action-complete" role="status"><ActionIllustration kind={completed} done/><strong>{completed === "create" ? "Funnel created" : "Funnel deleted"}</strong></div>}
+      {pendingDelete && <ConfirmDialog illustrated busy={deletingFunnel} title="Delete funnel?" description={"Delete “" + pendingDelete.name + "” and its ordered events? This action cannot be undone."} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
     </AppShell>
   );
 }
-function ConfirmDialog({ title, description, onCancel, onConfirm, busy = false }: { busy?: boolean; title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
+function ConfirmDialog({ title, description, onCancel, onConfirm, busy = false, illustrated = false }: { illustrated?: boolean; busy?: boolean; title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -1062,7 +1081,7 @@ function ConfirmDialog({ title, description, onCancel, onConfirm, busy = false }
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
   }, [onCancel, busy]);
-  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}><div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="w-full max-w-md"><Card className="anim-pop p-5"><h2 id="confirm-title" className="text-base font-semibold text-primary">{title}</h2><p id="confirm-desc" className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button ref={cancelRef} disabled={busy} className="button-secondary" onClick={onCancel}>Cancel</button><button ref={confirmRef} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />{busy ? "Deleting…" : "Delete"}</button></div></Card></div></div>;
+  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}><div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="w-full max-w-md"><Card className="anim-pop p-5">{illustrated && <ActionIllustration kind="delete"/>}<h2 id="confirm-title" className="text-base font-semibold text-primary">{title}</h2><p id="confirm-desc" className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button ref={cancelRef} disabled={busy} className="button-secondary" onClick={onCancel}>Cancel</button><button ref={confirmRef} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />{busy ? "Deleting…" : "Delete"}</button></div></Card></div></div>;
 }
 
 const appSchema = z.object({

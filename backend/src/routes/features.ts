@@ -147,14 +147,10 @@ featuresRouter.patch("/features/:featureId", async (req, res, next) => {
 
 featuresRouter.delete("/features/:featureId", async (req, res, next) => {
   try {
-    const feature = await prisma.feature.findFirst({
-      where: { id: req.params.featureId, app: { ownerProfileId: req.profileId } },
-    });
-    if (!feature) {
-      res.status(404).json({ error: "Feature not found" });
-      return;
-    }
-    await prisma.feature.delete({ where: { id: feature.id } });
+    // Atomic, ownership-scoped and idempotent: no read/delete race.
+    await prisma.feature.deleteMany({ where: {
+      id: req.params.featureId, app: { ownerProfileId: req.profileId! },
+    } });
     res.status(204).end();
   } catch (error) {
     next(error);

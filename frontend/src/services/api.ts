@@ -23,7 +23,13 @@ export const api = axios.create({
 });
 
 export const REAUTH_EVENT = "google-reauth-required";
-api.interceptors.response.use((response) => response, (error) => {
+api.interceptors.response.use((response) => response, async (error) => {
+  const request = error?.config;
+  if (request && ["get", "delete"].includes(request.method) && error?.response?.data?.code === "DATABASE_BUSY" && !request._busyRetried) {
+    request._busyRetried = true;
+    await new Promise(resolve => setTimeout(resolve, 5000 + Math.random() * 500));
+    return api.request(request);
+  }
   if (error?.response?.data?.code === "GOOGLE_REAUTH_REQUIRED") window.dispatchEvent(new Event(REAUTH_EVENT));
   return Promise.reject(error);
 });

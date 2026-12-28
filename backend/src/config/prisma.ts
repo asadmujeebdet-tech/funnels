@@ -13,7 +13,8 @@ function vercelPoolerUrl(value: string | undefined): string | undefined {
   // Only the Supabase shared pooler uses these ports to select the mode.
   url.port = "6543";
   url.searchParams.set("pgbouncer", "true");
-  if (!url.searchParams.has("connection_limit")) url.searchParams.set("connection_limit", "1");
+  url.searchParams.set("connection_limit", "1");
+  if (!url.searchParams.has("pool_timeout")) url.searchParams.set("pool_timeout", "20");
   return url.toString();
 }
 

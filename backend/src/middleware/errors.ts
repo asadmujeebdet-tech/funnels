@@ -22,9 +22,10 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _ne
     res.status(403).json({ error: "Your Google connection has expired. Re-authenticate to continue loading analytics.", code: "GOOGLE_REAUTH_REQUIRED" });
     return;
   }
+  if (code === "P2025") { res.status(404).json({ error: "This record no longer exists. Refresh and try again." }); return; }
   const status = error instanceof Error && "status" in error ? Number(error.status) : 500;
   if (status >= 500) {
     console.error(error);
   }
-  res.status(status).json({ error: message });
+  res.status(status).json({ error: status >= 500 ? "An unexpected server error occurred. Please try again." : message });
 };
