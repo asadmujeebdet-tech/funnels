@@ -250,61 +250,175 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .resp-apps td:last-child { margin-left: auto; }
 }
 
-/* Size the toolbar to the available workspace, including a pinned sidebar. */
-.journey-toolbar, .journey-controls {
+/* Keep the existing row count. Adjust the contents to each card's actual width. */
+.overview-metrics { margin: .75rem .25rem 0; gap: .625rem .875rem; }
+@media (min-width: 768px) {
+  .overview-metrics { margin-inline: 1rem; column-gap: 1.125rem; }
+}
+.metric-card { container-type: inline-size; }
+.metric-content {
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: .75rem;
+  gap: .2rem .625rem;
+  padding: .75rem .875rem;
+  height: 100%;
 }
-/* On narrow screens the search stays above the sort and view controls. */
-.journey-search { width: 100%; justify-self: center; }
-.journey-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.journey-controls > div { grid-column: 1 / -1; }
-.journey-action {
-  @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-surface px-2 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary;
+.metric-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .6rem; grid-row: span 2; }
+.metric-label { font-weight: 550; font-size: .78rem; line-height: 1.05rem; }
+.metric-values, .metric-delta { display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+.metric-values { gap: .125rem .625rem; flex-wrap: wrap; }
+.metric-value { font-size: 1.375rem; line-height: 1.625rem; letter-spacing: -.035em; font-weight: 650; overflow-wrap: anywhere; }
+.metric-delta { gap: .2rem; font-size: .72rem; font-weight: 600; line-height: 1rem; }
+.metric-period { font-weight: 400; }
+@container (max-width: 20rem) {
+  .metric-content { grid-template-columns: 1fr; gap: .25rem; padding: .625rem .75rem; }
+  .metric-icon { display: none; }
+  .metric-period { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .metric-label { align-self: start; }
+  .metric-values { align-self: end; }
 }
-@container (min-width: 28rem) {
-  .journey-controls { grid-template-columns: 11rem 1fr 1fr; }
-  .journey-controls > div { grid-column: auto; }
-}
-@container (min-width: 51rem) {
-  .journey-toolbar { grid-template-columns: max-content minmax(0, 1fr) auto; }
-  .journey-toolbar > :first-child { max-width: 8.5rem; }
-  .journey-search { max-width: 22rem; }
-  .journey-controls { grid-template-columns: 11rem 8rem 7rem; }
+@container (max-width: 12rem) {
+  .metric-content { padding: .5rem .55rem; }
+  .metric-label { font-size: .725rem; line-height: .94rem; }
+  .metric-value { font-size: 1.125rem; line-height: 1.3rem; }
+  .metric-values { gap: .125rem .375rem; }
 }
 
+/* The header mode selector supports mouse, touch and native radio arrow keys. */
 .event-mode-switch {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: 23rem;
+  display: flex;
+  align-items: stretch;
+  gap: .45rem;
   max-width: 100%;
-  border: 1px solid var(--border-color);
-  border-radius: 1.5rem;
-  padding: 3px;
-  background: var(--surface-soft);
+  color: var(--text-secondary);
 }
 .event-mode-switch label { position: relative; cursor: pointer; }
 .event-mode-switch span {
-  display: grid;
-  place-items: center;
-  min-height: 2.25rem;
-  height: 100%;
-  border-radius: 1.25rem;
-  padding: .125rem .25rem;
-  color: var(--text-secondary);
-  font-size: .75rem;
-  line-height: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: 0 .85rem;
+  border-radius: .6rem;
+  height: 2.55rem;
+  white-space: nowrap;
+  font-size: .8125rem;
   font-weight: 600;
-  text-align: center;
-  transition: background-color .15s ease, color .15s ease;
+  transition: color .15s, background .15s;
 }
-.event-mode-switch label:hover span { background: var(--surface-bg); }
+.event-mode-switch span::after {
+  content: "";
+  position: absolute;
+  inset: auto .7rem 0;
+  height: 3px;
+  border-radius: 4px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform .18s ease-out;
+}
+.event-mode-switch label:hover span { background: var(--surface-soft); color: var(--text-primary); }
 .event-mode-switch input:focus-visible + span { outline: 2px solid #818cf8; outline-offset: 2px; }
-.event-mode-switch input:checked + span {
-  background: #475569;
-  color: white;
-  box-shadow: 0 1px 4px #0f172a26;
+.event-mode-switch input:checked + span { color: var(--info-fg); background: var(--info-bg); }
+.event-mode-switch input:checked + span::after { transform: scaleX(1); }
+@container (max-width: 27rem) {
+  .event-mode-switch { width: 100%; justify-content: space-evenly; gap: 0; }
+  .event-mode-switch span { padding: 0 .4rem; gap: .3rem; font-size: .75rem; }
 }
-.event-mode-switch input[value="online"]:checked + span { background: #047857; }
-.event-mode-switch input[value="second"]:checked + span { background: #4f46e5; }
+@container (max-width: 20rem) {
+  .event-mode-switch svg { display: none; }
+}
+
+/* The search is centered in the gap between the heading and the controls. */
+.journey-toolbar {
+  display: grid;
+  align-items: center;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: .625rem 1rem;
+  font-size: .78rem;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+.journey-title, .journey-controls, .journey-search, .journey-expand, .journey-layout {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.journey-count {
+  border-radius: .45rem;
+  color: var(--info-fg);
+  background: var(--info-bg);
+  font-size: .72rem;
+  font-weight: 650;
+  padding: .12rem .45rem;
+  font-variant-numeric: tabular-nums;
+}
+.journey-search, .journey-sort, .journey-expand, .journey-layout {
+  background: var(--surface-bg);
+  border: 1px solid var(--border-color);
+  height: 2.375rem;
+  border-radius: .625rem;
+}
+.journey-search {
+  justify-self: center;
+  width: min(100%, 23rem);
+  min-width: 0;
+  padding: 0 .625rem 0 .75rem;
+  color: var(--text-muted);
+}
+.journey-search input {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  background: transparent;
+  outline: none;
+  font-weight: 400;
+  color: var(--text-primary);
+}
+.journey-search input::placeholder { color: var(--text-muted); }
+.journey-search input::-webkit-search-cancel-button { display: none; }
+.journey-search button, .journey-layout button { display: grid; place-items: center; border-radius: .45rem; width: 2rem; height: 2rem; }
+.journey-search button:hover, .journey-layout button:hover, .journey-expand:hover:enabled { background: var(--surface-soft); color: var(--text-primary); }
+.journey-sort { position: relative; display: flex; align-items: center; }
+.journey-sort svg { position: absolute; pointer-events: none; }
+.journey-sort svg:first-child { left: .625rem; }
+.journey-sort svg:last-child { right: .5rem; }
+.journey-sort select {
+  appearance: none;
+  background: transparent;
+  height: 100%;
+  cursor: pointer;
+  outline: none;
+  padding: 0 1.75rem 0 2rem;
+  width: 9.25rem;
+}
+.journey-sort option { background: var(--surface-bg); color: var(--text-primary); }
+.journey-search:focus-within, .journey-sort:focus-within { border-color: #818cf8; box-shadow: 0 0 0 3px #6366f120; }
+.journey-sort[data-active="true"] { border-color: #818cf8; color: var(--info-fg); }
+.journey-expand { width: 7.25rem; justify-content: center; }
+.journey-layout { padding: 2px; gap: .125rem; }
+.journey-layout button[aria-pressed="true"] { background: var(--info-bg); color: var(--info-fg); }
+/* Only offer a grid where two full event tables fit side by side. */
+.journey-layout { display: none; }
+.journey-grid { display: grid; align-items: start; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 67rem) {
+  .journey-layout { display: flex; }
+  .journey-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 43rem) {
+  .journey-toolbar { grid-template-columns: 1fr auto; }
+  .journey-search { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+}
+@container (max-width: 30rem) {
+  .journey-toolbar { grid-template-columns: 1fr; }
+  .journey-controls { justify-content: space-between; gap: .375rem; }
+  .journey-sort { flex: 1; }
+  .journey-sort select { width: 100%; }
+}
+@container (max-width: 18rem) {
+  .journey-expand { width: 2.375rem; }
+  .journey-expand span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-mode-switch span, .event-mode-switch span::after { transition: none; }
+}

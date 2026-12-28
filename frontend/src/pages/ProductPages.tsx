@@ -20,6 +20,9 @@ import {
   SlidersHorizontal,
   Tag,
   ArrowUpDown,
+  Wifi,
+  WifiOff,
+  Repeat2,
   ChevronsDownUp,
   ChevronsUpDown,
   TrendingDown,
@@ -178,7 +181,27 @@ function MetricCard({ label, raw, previous = null, lowerIsBetter = false, format
   const change = raw !== null && previous !== null && Number.isFinite(raw) && Number.isFinite(previous) ? (previous === 0 ? (raw === 0 ? 0 : null) : ((raw - previous) / Math.abs(previous)) * 100) : null;
   const good = change === null || change === 0 ? null : (change > 0) !== lowerIsBetter;
   const deltaTone = good === null ? "text-muted" : good ? "text-emerald-600 dark:text-emerald-300" : "text-rose-600 dark:text-rose-300";
-  return <section style={{ "--d": `${index * 70}ms` } as React.CSSProperties} className="metric-card is-static anim-rise rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5"><div className="flex items-start gap-2.5"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span><p className="min-h-9 text-[13px] font-semibold leading-[18px] text-secondary">{label}</p></div><p className="mt-4 truncate text-3xl font-semibold tabular-nums tracking-tight text-primary">{raw === null ? "—" : format(raw)}</p><p className={`mt-1.5 flex items-center gap-1 text-xs font-medium ${deltaTone}`} title={previous === null ? "No comparison data for the previous period" : `Previous period: ${format(previous)}`}>{change === null ? <span><span className="sm:hidden">— vs prev.</span><span className="hidden sm:inline">— vs previous period</span></span> : <>{change > 0 ? <TrendingUp size={13} /> : change < 0 ? <TrendingDown size={13} /> : <Minus size={13} />}<span className="tabular-nums">{change > 0 ? "+" : ""}{change.toFixed(1)}%</span><span className="font-normal text-muted"><span className="sm:hidden">vs prev.</span><span className="hidden sm:inline">vs previous period</span></span></>}</p></section>;
+  const comparison = previous === null ? "No previous period data" : `Previous period: ${format(previous)}`;
+  const value = raw === null ? "—" : format(raw);
+  return (
+    <section style={{ "--d": `${index * 35}ms` } as React.CSSProperties}
+      className="metric-card is-static anim-rise rounded-xl border border-line bg-surface shadow-card">
+      <div className="metric-content">
+        <span className={`metric-icon ${tones[tone]}`}><Icon size={16} aria-hidden="true" /></span>
+        <p className="metric-label text-secondary">{label}</p>
+        <div className="metric-values">
+          <strong className="metric-value text-primary" title={value}>{value}</strong>
+          <span className={`metric-delta ${deltaTone}`} title={comparison}>
+            {change === null ? <span>—</span> : <>
+              {change > 0 ? <TrendingUp size={13} /> : change < 0 ? <TrendingDown size={13} /> : <Minus size={13} />}
+              <span>{change > 0 ? "+" : ""}{change.toFixed(1)}%</span>
+            </>}
+            <span className="metric-period text-muted">vs prev. period</span>
+          </span>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 const EMPTY_METRICS: OverviewMetrics = {
@@ -242,13 +265,12 @@ function scheduleOverviewRefresh(
 }
 
 const eventModes = [
-  { value: "offline", label: "Offline" },
-  { value: "online", label: "Online" },
-  { value: "second", label: "Second Sessions" },
+  { value: "offline", label: "Offline", icon: WifiOff },
+  { value: "online", label: "Online", icon: Wifi },
+  { value: "second", label: "Second Sessions", icon: Repeat2 },
 ] as const;
 
 type OverviewSnapshot = OverviewData & {
-  secondSessionUsers?: number | null;
   freshness?: Record<string, { fetchedAt: string; cacheHit: boolean }>;
 };
 
@@ -266,6 +288,7 @@ export function OverviewPage(props: Props) {
   const [eventMode, setEventMode] = useState<EventMode>("online");
   const [country, setCountry] = useState("");
   const [journeySearch, setJourneySearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const query = journeySearch.trim().toLowerCase();
   // Searching opens matches temporarily without changing the saved layout.
   const [searchExpanded, setSearchExpanded] = useState<Record<string, boolean>>({});
@@ -453,11 +476,11 @@ export function OverviewPage(props: Props) {
 
   const eventModeToggle = (
     <div className="event-mode-switch" role="radiogroup" aria-label="User Journey event mode">
-      {eventModes.map(({ value, label }) => (
+      {eventModes.map(({ value, label, icon: ModeIcon }) => (
         <label key={value}>
           <input className="sr-only" type="radio" name="event-mode" value={value}
             checked={eventMode === value} onChange={() => changeEventMode(value)} />
-          <span>{label}</span>
+          <span><ModeIcon size={15} aria-hidden="true" />{label}</span>
         </label>
       ))}
     </div>
@@ -468,7 +491,7 @@ export function OverviewPage(props: Props) {
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
-        <section aria-label="Filters" className="relative z-30 mb-5 rounded-2xl border border-line bg-surface p-3.5 shadow-card sm:p-4">
+        <section aria-label="Filters" className="relative z-30 mb-3 rounded-2xl border border-line bg-surface p-3.5 shadow-card sm:p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex items-center gap-2"><SlidersHorizontal size={15} className="text-indigo-500" /><h2 className="text-sm font-semibold text-primary">Filters</h2>{activeFilterCount > 0 && <span className="badge badge-info">{activeFilterCount} active</span>}</div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
@@ -504,53 +527,52 @@ export function OverviewPage(props: Props) {
         </section>
         {!props.googleConnected && <Alert kind="info">Connect Google Analytics to load actual GA4 metrics. Analytics values are not replaced with sample data.</Alert>}
         {props.googleConnected && app && !app.ga4PropertyId && <Alert kind="info">Set and test a GA4 Property ID for this app in Manage Apps before loading metrics.</Alert>}
-        {eventMode === "second" && <h2 className="mt-4 text-sm font-semibold text-secondary">App overview · All sessions</h2>}
-        <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
+        <div className="laptop-grid-6 overview-metrics grid grid-cols-2 md:grid-cols-3" aria-busy={loading}
+          role="group" aria-label="App metrics for all sessions" title="App metrics for all sessions">
           {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} />)}
         </div>
-        {eventMode === "second" && data && (
-          <div role="status" className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-[var(--info-bg)] px-4 py-3 text-sm text-[var(--info-fg)]">
-            <Users size={17} aria-hidden="true" />
-            <strong>Second-session users</strong>
-            <span className="text-lg font-bold tabular-nums">{data.secondSessionUsers == null ? "Unavailable" : int(data.secondSessionUsers)}</span>
-            <span className="text-xs">Each user counts once across all events ending in <code>_ss</code>.</span>
-          </div>
-        )}
-        <div className="mb-3 mt-7 [container-type:inline-size]">
+        <div className="mb-3 mt-4 [container-type:inline-size]">
           <div className="journey-toolbar">
-            <div>
-              <h2 className="text-lg font-semibold text-primary">User Journey</h2>
-              {endDate === anchorToday && <p className="text-xs text-secondary">Today’s GA4 data is still processing.</p>}
+            <div className="journey-title">
+              <h2 className="text-lg font-semibold tracking-tight text-primary">User Journey</h2>
+              {data && <span className="journey-count" aria-label={`${orderedFunnels.length} visible funnels`}>
+                {query ? `${orderedFunnels.length}/${data.funnels.length}` : data.funnels.length}
+              </span>}
             </div>
-            <div className="journey-search relative min-w-0">
-              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input type="search" aria-label="Search funnels and events" placeholder="Search funnels and events"
-                className="field h-10 !py-0 !pl-9 !text-xs" value={journeySearch}
-                onChange={(event) => changeSearch(event.target.value)} />
+            <div className="journey-search">
+              <Search size={16} aria-hidden="true" />
+              <input ref={searchRef} type="search" aria-label="Search funnels and events"
+                placeholder="Search funnels and events" value={journeySearch}
+                onChange={(event) => changeSearch(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Escape") changeSearch(""); }} />
+              {journeySearch && <button type="button" aria-label="Clear search" title="Clear search"
+                onClick={() => { changeSearch(""); searchRef.current?.focus(); }}><X size={15} /></button>}
             </div>
             <div className="journey-controls" role="group" aria-label="User Journey controls">
-              <div className="relative min-w-0">
-                <ArrowUpDown size={14} aria-hidden="true" className="journey-sort-icon pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <label className="journey-sort" data-active={sortMode !== "default"}>
+                <ArrowUpDown size={15} aria-hidden="true" />
                 <select id="funnel-sort" aria-label="Sort funnels and events by total users" value={sortMode}
-                  onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")}
-                  className="field h-10 cursor-pointer appearance-none !py-0 !pl-9 !pr-7 !text-xs font-semibold">
-                  <option value="default">Default order</option>
-                  <option value="asc">Total users: Asc</option>
-                  <option value="desc">Total users: Desc</option>
+                  onChange={(event) => setSortMode(event.target.value as "default" | "asc" | "desc")}>
+                  <option value="default">Funnel order</option>
+                  <option value="desc">Most users</option>
+                  <option value="asc">Fewest users</option>
                 </select>
-                <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" />
+                <ChevronDown size={14} aria-hidden="true" />
+              </label>
+              <button type="button" onClick={toggleAll} disabled={!orderedFunnels.length} className="journey-expand"
+                title={allExpanded ? "Collapse all funnels" : "Expand all funnels"}>
+                {allExpanded ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
+                <span>{allExpanded ? "Collapse all" : "Expand all"}</span>
+              </button>
+              <div role="group" aria-label="Funnel layout" className="journey-layout">
+                <button type="button" aria-pressed={!gridView} onClick={() => setGridView(false)}
+                  title="List view" aria-label="List view"><Rows3 size={16} /></button>
+                <button type="button" aria-pressed={gridView} onClick={() => setGridView(true)}
+                  title="Grid view" aria-label="Grid view"><LayoutGrid size={16} /></button>
               </div>
-              <button type="button" onClick={toggleAll} disabled={!orderedFunnels.length} className="journey-action">
-                {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-                {allExpanded ? "Collapse all" : "Expand all"}
-              </button>
-              <button type="button" onClick={() => setGridView((v) => !v)} aria-pressed={gridView}
-                title="Switch between list and two-column grid" className="journey-action">
-                {gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}
-                {gridView ? "List view" : "Grid view"}
-              </button>
             </div>
           </div>
+          {endDate === anchorToday && <p className="mt-1.5 text-xs text-secondary">Today’s GA4 data is still processing.</p>}
         </div>
         {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? (
           <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}`}><Plus size={15} /> Create Funnel</Link>} /></Card>
@@ -558,12 +580,14 @@ export function OverviewPage(props: Props) {
           <Card><div role="status"><Empty title="No matching funnels or events" description="Try another name or clear your search."
             action={<button type="button" className="button-secondary" onClick={() => changeSearch("")}>Clear search</button>} /></div></Card>
         ) : (
-          <div className={gridView ? "grid items-start gap-4 xl:grid-cols-2" : "space-y-4"}>
-            {orderedFunnels.map((funnel) => (
-              <FunnelSection key={funnel.id} sortMode={sortMode} app={app} funnel={funnel} expanded={isExpanded(funnel.id)}
-                onToggle={() => updateExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? Boolean(query)) }))}
-                onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />
-            ))}
+          <div className="[container-type:inline-size]">
+            <div className={gridView ? "journey-grid" : "space-y-3"}>
+              {orderedFunnels.map((funnel) => (
+                <FunnelSection key={funnel.id} sortMode={sortMode} app={app} funnel={funnel} expanded={isExpanded(funnel.id)}
+                  onToggle={() => updateExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? Boolean(query)) }))}
+                  onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />
+              ))}
+            </div>
           </div>
         )}
         <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
