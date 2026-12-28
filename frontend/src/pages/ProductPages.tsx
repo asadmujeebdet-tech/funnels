@@ -45,7 +45,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { AppShell } from "../components/AppShell";
 import { DateRangePicker } from "../components/DateRangePicker";
-import { services, type ApplicationInput } from "../services/api";
+import { services, type ApplicationInput, type EventMode } from "../services/api";
 import { addDays, daysAgo, messageFrom, today, todayIn } from "../utils/dates";
 import { withAdjacentDrop } from "../utils/funnel";
 import { useRegisterRefresh, useWorkspace } from "../state/WorkspaceContext";
@@ -241,7 +241,14 @@ function scheduleOverviewRefresh(
   };
 }
 
+const eventModes = [
+  { value: "offline", label: "Offline" },
+  { value: "online", label: "Online" },
+  { value: "second", label: "Second Sessions" },
+] as const;
+
 type OverviewSnapshot = OverviewData & {
+  secondSessionUsers?: number | null;
   freshness?: Record<string, { fetchedAt: string; cacheHit: boolean }>;
 };
 
@@ -256,7 +263,7 @@ export function OverviewPage(props: Props) {
   const [version, setVersion] = useState("");
   const [versionPickerOpen, setVersionPickerOpen] = useState(false);
   const [versionSearch, setVersionSearch] = useState("");
-  const [eventMode, setEventMode] = useState<"online" | "offline">("online");
+  const [eventMode, setEventMode] = useState<EventMode>("online");
   const [country, setCountry] = useState("");
   const [journeySearch, setJourneySearch] = useState("");
   const query = journeySearch.trim().toLowerCase();
@@ -329,7 +336,10 @@ export function OverviewPage(props: Props) {
       })()
     : "—";
 
-  useEffect(() => { if (!appId && apps[0]) setAppId(apps[0].id); }, [apps, appId]);
+  // A deleted app may still be selected in local storage or a bookmarked URL.
+  useEffect(() => {
+    if (!appsLoading && !appsError && !app) setAppId(apps[0]?.id ?? "");
+  }, [app, apps, appsLoading, appsError]);
   useEffect(() => {
     try {
       if (appId) localStorage.setItem(SELECTED_APP_KEY, appId);
@@ -393,9 +403,9 @@ export function OverviewPage(props: Props) {
   const metrics = data?.metrics ?? EMPTY_METRICS;
   const filteredVersions = (data?.appVersions ?? []).filter((item) => item.toLocaleLowerCase().includes(versionSearch.trim().toLocaleLowerCase()));
   const defaultRange = startDate === defaultStart && endDate === defaultEnd;
-  const activeFilterCount = (eventMode === "offline" ? 1 : 0) + (version ? 1 : 0) + (defaultRange ? 0 : 1);
+  const activeFilterCount = (eventMode !== "online" ? 1 : 0) + (version ? 1 : 0) + (defaultRange ? 0 : 1);
   const filtersChanged = activeFilterCount > 0;
-  const resetFilters = () => { setEventMode("online"); setVersion(""); setRange(null); };
+  const resetFilters = () => { changeEventMode("online"); setVersion(""); setRange(null); };
   const orderedFunnels = useMemo(() => {
     const visible: FunnelSummary[] = [];
     for (const funnel of data?.funnels ?? []) {
@@ -433,19 +443,24 @@ export function OverviewPage(props: Props) {
   ];
 
   if (appsLoading && !apps.length) return <AppShell profile={props.profile} googleConnected={props.googleConnected} onLogout={props.onLogout}><div className="skeleton h-10 w-64" /><div className="mt-5 grid gap-3 md:grid-cols-3">{[1, 2, 3].map((x) => <div key={x} className="skeleton h-28" />)}</div></AppShell>;
-  const online = eventMode === "online";
+  function changeEventMode(mode: EventMode) {
+    if (mode === eventMode) return;
+    requestSequence.current++;
+    setData(null);
+    setLoading(true);
+    setEventMode(mode);
+  }
+
   const eventModeToggle = (
-    <button type="button" role="switch" className="event-mode-switch"
-      aria-label="Online event mode" aria-checked={online}
-      title={online ? "Switch to offline events" : "Switch to online events"}
-      onClick={() => {
-        requestSequence.current++;
-        setData(null);
-        setLoading(true);
-        setEventMode(online ? "offline" : "online");
-      }}>
-      <span aria-hidden="true">{online ? "Online" : "Offline"}</span>
-    </button>
+    <div className="event-mode-switch" role="radiogroup" aria-label="User Journey event mode">
+      {eventModes.map(({ value, label }) => (
+        <label key={value}>
+          <input className="sr-only" type="radio" name="event-mode" value={value}
+            checked={eventMode === value} onChange={() => changeEventMode(value)} />
+          <span>{label}</span>
+        </label>
+      ))}
+    </div>
   );
 
   return (
@@ -489,14 +504,29 @@ export function OverviewPage(props: Props) {
         </section>
         {!props.googleConnected && <Alert kind="info">Connect Google Analytics to load actual GA4 metrics. Analytics values are not replaced with sample data.</Alert>}
         {props.googleConnected && app && !app.ga4PropertyId && <Alert kind="info">Set and test a GA4 Property ID for this app in Manage Apps before loading metrics.</Alert>}
+        {eventMode === "second" && <h2 className="mt-4 text-sm font-semibold text-secondary">App overview · All sessions</h2>}
         <div className="laptop-grid-6 mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4" aria-busy={loading}>
           {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} />)}
         </div>
+        {eventMode === "second" && data && (
+          <div role="status" className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-[var(--info-bg)] px-4 py-3 text-sm text-[var(--info-fg)]">
+            <Users size={17} aria-hidden="true" />
+            <strong>Second-session users</strong>
+            <span className="text-lg font-bold tabular-nums">{data.secondSessionUsers == null ? "Unavailable" : int(data.secondSessionUsers)}</span>
+            <span className="text-xs">Each user counts once across all events ending in <code>_ss</code>.</span>
+          </div>
+        )}
         <div className="mb-3 mt-7 [container-type:inline-size]">
           <div className="journey-toolbar">
             <div>
               <h2 className="text-lg font-semibold text-primary">User Journey</h2>
               {endDate === anchorToday && <p className="text-xs text-secondary">Today’s GA4 data is still processing.</p>}
+            </div>
+            <div className="journey-search relative min-w-0">
+              <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input type="search" aria-label="Search funnels and events" placeholder="Search funnels and events"
+                className="field h-10 !py-0 !pl-9 !text-xs" value={journeySearch}
+                onChange={(event) => changeSearch(event.target.value)} />
             </div>
             <div className="journey-controls" role="group" aria-label="User Journey controls">
               <div className="relative min-w-0">
@@ -519,17 +549,6 @@ export function OverviewPage(props: Props) {
                 {gridView ? <Rows3 size={14} /> : <LayoutGrid size={14} />}
                 {gridView ? "List view" : "Grid view"}
               </button>
-              <div className="relative min-w-0">
-                <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                {!journeySearch && (
-                  <span aria-hidden="true" className="pointer-events-none absolute left-9 top-1/2 -translate-y-1/2 text-xs text-muted">
-                    Search<span className="hidden [@container(min-width:28rem)]:inline"> funnels and events</span>
-                  </span>
-                )}
-                <input type="search" aria-label="Search funnels and events"
-                  className="field h-10 !py-0 !pl-9 !text-xs" value={journeySearch}
-                  onChange={(event) => changeSearch(event.target.value)} />
-              </div>
             </div>
           </div>
         </div>
@@ -870,14 +889,15 @@ export function FunnelsPage(props: Props) {
     </AppShell>
   );
 }
-function ConfirmDialog({ title, description, onCancel, onConfirm }: { title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
+function ConfirmDialog({ title, description, onCancel, onConfirm, busy = false }: { busy?: boolean; title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     cancelRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
+      if (busy && event.key === "Tab") { event.preventDefault(); return; }
+      if (!busy && event.key === "Escape") onCancel();
       if (event.key === "Tab") {
         // Trap focus between the two actions
         const first = cancelRef.current, last = confirmRef.current;
@@ -887,8 +907,8 @@ function ConfirmDialog({ title, description, onCancel, onConfirm }: { title: str
     };
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
-  }, [onCancel]);
-  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="w-full max-w-md"><Card className="anim-pop p-5"><h2 id="confirm-title" className="text-base font-semibold text-primary">{title}</h2><p id="confirm-desc" className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button ref={cancelRef} className="button-secondary" onClick={onCancel}>Cancel</button><button ref={confirmRef} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />Delete</button></div></Card></div></div>;
+  }, [onCancel, busy]);
+  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}><div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="w-full max-w-md"><Card className="anim-pop p-5"><h2 id="confirm-title" className="text-base font-semibold text-primary">{title}</h2><p id="confirm-desc" className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button ref={cancelRef} disabled={busy} className="button-secondary" onClick={onCancel}>Cancel</button><button ref={confirmRef} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />{busy ? "Deleting…" : "Delete"}</button></div></Card></div></div>;
 }
 
 const appSchema = z.object({
@@ -907,6 +927,7 @@ export function ManageAppsPage(props: Props) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<Application | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Application | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [iconPreview, setIconPreview] = useState<string | null>(null);
   const [iconLookupBusy, setIconLookupBusy] = useState(false);
   const [iconLookupError, setIconLookupError] = useState("");
@@ -1004,13 +1025,19 @@ export function ManageAppsPage(props: Props) {
   }
 
   async function deleteApp() {
-    if (!pendingDelete) return;
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
+    setError("");
     try {
       await services.deleteApp(pendingDelete.id);
       setApps((items) => items.filter((item) => item.id !== pendingDelete.id));
       toast("App deleted.");
+    } catch (deleteError) {
+      setError(messageFrom(deleteError));
+    } finally {
+      setDeleting(false);
       setPendingDelete(null);
-    } catch (deleteError) { setError(messageFrom(deleteError)); }
+    }
   }
 
   async function testConnection(app: Application) {
@@ -1056,7 +1083,7 @@ export function ManageAppsPage(props: Props) {
           {formError && <div className="sm:col-span-2"><Alert>{formError}</Alert></div>}
           <div className="flex justify-end gap-2 border-t border-line pt-4 sm:col-span-2"><button type="button" className="button-secondary" onClick={closeForm}>Cancel</button><button className="button-primary" disabled={busy}>{busy ? "Saving…" : editingApp ? "Save changes" : "Save app"}</button></div>
         </form></Card></div>}
-      {pendingDelete && <ConfirmDialog title="Delete app?" description={`Delete “${pendingDelete.name}” and its funnels, cached analytics, and sync data? This cannot be undone.`} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteApp()} />}
+      {pendingDelete && <ConfirmDialog busy={deleting} title="Delete app?" description={`Delete “${pendingDelete.name}” and its funnels, cached analytics, and sync data? This cannot be undone.`} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteApp()} />}
     </AppShell>
   );
 }

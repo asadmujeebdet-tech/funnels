@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Router } from "express";
-import { buildJourney, journeySteps } from "../analytics/journey";
+import { buildJourney, EVENT_MODES, journeySteps } from "../analytics/journey";
 import { aggregateCampaignReports } from "../analytics/campaign-aggregation";
 import { prisma } from "../config/prisma";
 import { requireAuth } from "../middleware/auth";
@@ -11,6 +11,7 @@ import {
   discoverEvents,
   getCampaignCosts,
   getEventPopulations,
+  getSecondSessionUsers,
   getOverviewChoices,
   getOverviewMetrics,
   getPropertyTimeZone,
@@ -74,10 +75,11 @@ analyticsRouter.post("/apps/:appId/ga4/refresh", async (req, res, next) => {
     const propertyId = app.ga4PropertyId;
     for (const prefix of [
       `events:${propertyId}:`,
-      `populations-v6:${propertyId}:`,
+      `populations-v7:${propertyId}:`,
+      `second-users:v1:${propertyId}:`,
       `funnel-v2:${propertyId}:`,
-      `overview-metrics:v3:${propertyId}:`,
-      `choices:v1:${propertyId}:`,
+      `overview-metrics:v4:${propertyId}:`,
+      `choices:v2:${propertyId}:`,
       `campaigns:${propertyId}:`,
     ]) await memoryCache.deletePrefix(prefix);
     res.json({ refreshed: true });
@@ -155,7 +157,7 @@ analyticsRouter.get("/apps/:appId/ga4/campaigns", async (req, res, next) => {
   }
 });
 
-const eventModeSchema = z.enum(["online", "offline"]).default("online");
+const eventModeSchema = z.enum(EVENT_MODES).default("online");
 
 function previousPeriod(startDate: string, endDate: string) {
   const toUtc = (value: string) => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
@@ -188,11 +190,15 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       fresh,
       onRead: (info: { fetchedAt: string; cacheHit: boolean }) => { freshness[part] = info; },
     });
-    const [metrics, choices, populations] = await Promise.all([
+    const [metrics, choices, populations, secondSessionUsers] = await Promise.all([
       getOverviewMetrics(client, app.ga4PropertyId, range.startDate, range.endDate, range.appVersion, range.country, track("metrics")),
       getOverviewChoices(client, app.ga4PropertyId, range.startDate, range.endDate, { fresh }),
       getEventPopulations(client, app.ga4PropertyId, journeys.flatMap(({ steps }) => steps),
         range.startDate, range.endDate, range.appVersion, range.country, track("events")),
+      eventMode === "second"
+        ? getSecondSessionUsers(client, app.ga4PropertyId, range.startDate, range.endDate,
+            range.appVersion, range.country, track("secondSessionUsers")).catch(() => null)
+        : undefined,
     ]);
     // Previous period of equal length, for KPI comparison. Fetched after the main batch to stay within GA4's
     // concurrent-request quota; a failure only removes the comparison indicators.
@@ -202,6 +208,7 @@ analyticsRouter.get("/apps/:appId/ga4/overview", async (req, res, next) => {
       metrics,
       eventMode,
       previousMetrics,
+      secondSessionUsers,
       freshness,
       appVersions: choices.appVersions,
       timeZone: choices.timeZone,

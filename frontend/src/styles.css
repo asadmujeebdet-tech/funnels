@@ -256,68 +256,55 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   align-items: center;
   gap: .75rem;
 }
+/* On narrow screens the search stays above the sort and view controls. */
+.journey-search { width: 100%; justify-self: center; }
 .journey-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.journey-controls > div { grid-column: 1 / -1; }
 .journey-action {
   @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-surface px-2 text-xs font-semibold text-secondary transition hover:bg-surface-soft hover:text-primary;
 }
-@container (max-width: 22.75rem) {
-  .journey-sort-icon { display: none; }
-  #funnel-sort { padding-inline: .5rem 1.5rem !important; }
-}
-@container (min-width: 41rem) {
-  .journey-controls { grid-template-columns: 11rem 1fr 1fr 14rem; }
+@container (min-width: 28rem) {
+  .journey-controls { grid-template-columns: 11rem 1fr 1fr; }
+  .journey-controls > div { grid-column: auto; }
 }
 @container (min-width: 51rem) {
-  .journey-toolbar { grid-template-columns: minmax(0, 1fr) min(82%, 45rem); }
+  .journey-toolbar { grid-template-columns: max-content minmax(0, 1fr) auto; }
+  .journey-toolbar > :first-child { max-width: 8.5rem; }
+  .journey-search { max-width: 22rem; }
+  .journey-controls { grid-template-columns: 11rem 8rem 7rem; }
 }
 
-/* Brushed metal rim and thumb, with the active mode on the exposed track. */
 .event-mode-switch {
-  position: relative;
-  --track-width: 7.25rem;
-  --thumb-size: 2.625rem;
-  width: var(--track-width);
-  height: 2.75rem;
-  display: flex;
-  align-items: center;
-  border-radius: 999px;
-  --chrome: linear-gradient(135deg, #fff 5%, #8c929a 19%, #fcfcfc 39%, #a6abb2 65%, #fff 83%, #92969c);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 23rem;
+  max-width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: 1.5rem;
+  padding: 3px;
+  background: var(--surface-soft);
 }
+.event-mode-switch label { position: relative; cursor: pointer; }
 .event-mode-switch span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 2.125rem;
-  border: 2px solid transparent;
-  border-radius: inherit;
-  padding-left: 2.25rem;
-  color: #444951;
+  display: grid;
+  place-items: center;
+  min-height: 2.25rem;
+  height: 100%;
+  border-radius: 1.25rem;
+  padding: .125rem .25rem;
+  color: var(--text-secondary);
   font-size: .75rem;
-  font-weight: 800;
-  letter-spacing: .055em;
-  text-transform: uppercase;
-  background: linear-gradient(90deg, #90949a, #d9dadd 56%, #d1d3d6) padding-box, var(--chrome) border-box;
-  box-shadow: inset 0 1px 3px #0002, 0 1px 2px #0002;
+  line-height: 1rem;
+  font-weight: 600;
+  text-align: center;
+  transition: background-color .15s ease, color .15s ease;
 }
-.event-mode-switch[aria-checked="true"] span {
-  padding: 0 2.25rem 0 0;
-  color: #064522;
-  background: linear-gradient(90deg, #00eb48, #08dc50 55%, #009736) padding-box, var(--chrome) border-box;
+.event-mode-switch label:hover span { background: var(--surface-bg); }
+.event-mode-switch input:focus-visible + span { outline: 2px solid #818cf8; outline-offset: 2px; }
+.event-mode-switch input:checked + span {
+  background: #475569;
+  color: white;
+  box-shadow: 0 1px 4px #0f172a26;
 }
-.event-mode-switch::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  width: var(--thumb-size);
-  height: var(--thumb-size);
-  border: 2px solid transparent;
-  border-radius: 50%;
-  background: conic-gradient(from 10deg, #dadde1, #fff 20%, #c5c8cd 39%, #f6f7f8 55%, #d6d8da 70%, #fff 82%, #dadde1) padding-box, var(--chrome) border-box;
-  box-shadow: inset 0 0 0 1px #0001, 0 1px 4px #0003, 2px 0 5px #0002;
-  transition: transform .2s ease;
-}
-.event-mode-switch[aria-checked="true"]::after {
-  transform: translateX(calc(var(--track-width) - var(--thumb-size)));
-  box-shadow: inset 0 0 0 1px #0001, 0 1px 4px #0003, -2px 0 5px #0002;
-}
+.event-mode-switch input[value="online"]:checked + span { background: #047857; }
+.event-mode-switch input[value="second"]:checked + span { background: #4f46e5; }

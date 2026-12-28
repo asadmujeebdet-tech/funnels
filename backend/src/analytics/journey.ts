@@ -1,3 +1,6 @@
+export const EVENT_MODES = ["offline", "online", "second"] as const;
+export const SECOND_SESSION_SUFFIX = "_ss";
+
 export type JourneyStep = {
   eventName: string;
   alternateEventName?: string;
@@ -6,12 +9,20 @@ export type JourneyStep = {
 // Resolve names only for reporting. Keep the first position when a funnel lists both aliases.
 export function journeySteps(
   events: ReadonlyArray<{ eventName: string }>,
-  mode: "online" | "offline",
+  mode: typeof EVENT_MODES[number],
 ): JourneyStep[] {
   if (mode === "online") return events.map(({ eventName }) => ({ eventName }));
 
   const steps = new Map<string, JourneyStep>();
   for (const { eventName } of events) {
+    if (mode === "second") {
+      // Match GA4's case-insensitive lookup and keep the first configured spelling.
+      const name = eventName.toLowerCase().endsWith(SECOND_SESSION_SUFFIX)
+        ? eventName : eventName + SECOND_SESSION_SUFFIX;
+      const key = name.toLowerCase();
+      if (!steps.has(key)) steps.set(key, { eventName: name });
+      continue;
+    }
     const prefixed = eventName.startsWith("off_");
     const suffixed = eventName.endsWith("_off");
     if (prefixed && suffixed) {

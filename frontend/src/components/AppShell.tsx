@@ -96,7 +96,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
             
             <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
           </div>
-          {headerCenter && <div className="flex flex-1 items-center justify-center [@container(max-width:34rem)]:order-last [@container(max-width:34rem)]:basis-full [@container(min-width:46rem)]:absolute [@container(min-width:46rem)]:left-1/2 [@container(min-width:46rem)]:-translate-x-1/2">{headerCenter}</div>}
+          {headerCenter && <div className="flex min-w-0 max-w-full flex-1 items-center justify-center [@container(max-width:50rem)]:order-last [@container(max-width:50rem)]:basis-full [@container(min-width:64rem)]:absolute [@container(min-width:64rem)]:left-1/2 [@container(min-width:64rem)]:-translate-x-1/2">{headerCenter}</div>}
           <div className="flex max-w-full shrink-0 items-center gap-1.5 sm:gap-2">
             {reauthRequired
               ? <a href={googleAuthUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-2.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 sm:px-3.5"><KeyRound size={14} />Re-authenticate</a>

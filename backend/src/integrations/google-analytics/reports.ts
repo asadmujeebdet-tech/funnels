@@ -1,7 +1,7 @@
 import type { BetaAnalyticsDataClient, v1alpha } from "@google-analytics/data";
 import { memoryCache } from "../../cache/memory-cache";
 import { cacheTtlForRange } from "../../cache/ttl";
-import type { EventPopulation, JourneyStep } from "../../analytics/journey";
+import { SECOND_SESSION_SUFFIX, type EventPopulation, type JourneyStep } from "../../analytics/journey";
 import { isValidTimeZone } from "../../utils/dates";
 
 const TIME_ZONE_CACHE_SECONDS = 86_400;
@@ -148,6 +148,36 @@ async function readReport<T>(key: string, ttl: number, options: ReadOptions, fet
   const result = await task;
   options.onRead?.({ fetchedAt: result.fetchedAt, cacheHit: false });
   return result.data;
+}
+
+// Ask GA4 for a single total across all tagged events, including events outside saved
+// funnels. Adding per-event totals would double-count users who took several actions.
+export async function getSecondSessionUsers(
+  client: BetaAnalyticsDataClient,
+  propertyId: string,
+  startDate: string,
+  endDate: string,
+  appVersion?: string,
+  country?: string,
+  options: ReadOptions = {},
+): Promise<number> {
+  const key = `second-users:v1:${propertyId}:${JSON.stringify([startDate, endDate, appVersion, country])}`;
+  return readReport(key, cacheTtlForRange(endDate), options, async () => {
+    const filters = reportFilters(appVersion, country);
+    const tagged = {
+      filter: {
+        fieldName: "eventName",
+        stringFilter: { matchType: "ENDS_WITH" as const, value: SECOND_SESSION_SUFFIX, caseSensitive: false },
+      },
+    };
+    const [report] = await runReportWithDiagnostics(client, "second-session-users", {
+      property: `properties/${propertyId}`,
+      dateRanges: [{ startDate, endDate }],
+      metrics: [{ name: "totalUsers" }],
+      dimensionFilter: filters ? { andGroup: { expressions: [filters, tagged] } } : tagged,
+    });
+    return Number(report.rows?.[0]?.metricValues?.[0]?.value ?? 0);
+  });
 }
 
 export async function getEventPopulations(

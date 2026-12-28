@@ -78,8 +78,13 @@ appsRouter.patch("/:appId", async (req, res, next) => {
 
 appsRouter.delete("/:appId", async (req, res, next) => {
   try {
-    await getOwnedApp(req.params.appId, req.profileId!);
-    await prisma.app.delete({ where: { id: req.params.appId } });
+    // A retry can arrive after the first request removed the app. Scope the single
+    // delete by both keys and allow zero matches without exposing other owners' IDs.
+    if (!req.profileId) {
+      res.sendStatus(401);
+      return;
+    }
+    await prisma.app.deleteMany({ where: { id: req.params.appId, ownerProfileId: req.profileId } });
     res.status(204).end();
   } catch (error) {
     next(error);
