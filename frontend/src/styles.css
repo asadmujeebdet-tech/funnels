@@ -290,7 +290,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   /* Keep filters as a full-width top row; show KPI cards in a separate row below. */
   .overview-summary { grid-template-columns: minmax(0, 1fr); }
   .overview-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.625rem, 1.25cqi, 1.5rem); }
-  .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; }
+  .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 36rem; justify-self: start; }
   .overview-filters { padding: clamp(1rem, 1.7cqi, 1.75rem); }
   .overview-date [role="dialog"] { left: 0; right: auto; }
 }
