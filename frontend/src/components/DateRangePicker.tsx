@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 type Props = { start: string; end: string; max: string; onChange: (start: string, end: string) => void };
@@ -99,9 +99,12 @@ export function DateRangePicker({ start, end, max, onChange }: Props) {
 
   return (
     <div ref={root} className="relative">
-      <button type="button" className="field filter-btn flex h-[42px] w-full items-center gap-2 !py-0 text-left" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+      <button type="button" id="overview-dates" className="field filter-btn flex h-[42px] w-full items-center gap-2 !py-0 text-left" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
         <CalendarDays size={15} className="shrink-0 text-indigo-500" />
-        <span className="truncate text-sm text-primary" title={`${fmt(start)} – ${fmt(end)}`}>{activePreset ? <><span className="font-semibold">{activePreset}</span><span className="hidden text-secondary xl:inline"> · {fmt(start)} – {fmt(end)}</span></> : `${fmt(start)} – ${fmt(end)}`}</span>
+        <span className="min-w-0 flex-1 truncate text-sm" title={activePreset || undefined}>
+          {start === end ? fmt(start) : `${start.slice(0,7) === end.slice(0,7) ? start.slice(-2) : fmt(start)} – ${fmt(end)}`}
+        </span>
+        <ChevronDown size={15} className="shrink-0" aria-hidden="true" />
       </button>
       {open && (
         <div role="dialog" aria-label="Choose date range" className="anim-pop fixed inset-x-3 top-24 z-50 flex max-h-[80vh] flex-col overflow-y-auto rounded-xl border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-none sm:flex-row sm:overflow-visible">

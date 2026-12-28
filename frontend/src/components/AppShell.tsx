@@ -14,6 +14,7 @@ type Props = PropsWithChildren<{
   playStoreUrl?: string;
   onLogout: () => void;
   headerCenter?: ReactNode;
+  filterBar?: ReactNode;
 }>;
 
 const nav = [
@@ -32,7 +33,7 @@ function initials(profile: Profile) {
   return (profile.name || profile.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("");
 }
 
-export function AppShell({ profile, googleConnected = false, playStoreUrl, onLogout, children, headerCenter }: Props) {
+export function AppShell({ profile, googleConnected = false, playStoreUrl, onLogout, children, headerCenter, filterBar }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem(PIN_KEY) === "1"; } catch { return false; } });
@@ -62,12 +63,12 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
   const nextTheme = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
 
   return (
-    <div className="min-h-screen bg-app text-primary">
+    <div className={`analytics-shell min-h-screen bg-app text-primary ${headerCenter ? "is-overview" : ""}`}>
       {mobileOpen && <button className="fixed inset-0 z-[46] bg-slate-950/45 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside onMouseEnter={() => setSidebarHovered(true)} onMouseLeave={() => setSidebarHovered(false)} className={`fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden bg-nav px-3 py-5 text-slate-300 transition-[width] duration-200 ease-out md:translate-x-0 ${sidebarExpanded ? "w-[250px]" : "w-[72px]"} ${mobileOpen ? "translate-x-0 w-[250px]" : "-translate-x-full md:translate-x-0"}`}>
+      <aside onMouseEnter={() => setSidebarHovered(true)} onMouseLeave={() => setSidebarHovered(false)} className={`workspace-rail fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden bg-nav px-3 py-5 text-slate-300 transition-[width] duration-200 ease-out md:translate-x-0 ${sidebarExpanded ? "w-[250px]" : "w-[72px]"} ${mobileOpen ? "translate-x-0 w-[250px]" : "-translate-x-full md:translate-x-0"}`}>
         <div className="px-2">
           <NavLink to="/overview" onClick={() => setMobileOpen(false)} aria-label="Journey Analytics Overview" className={`flex items-center ${sidebarExpanded ? "gap-3" : "justify-center"}`}>
-            {sidebarExpanded ? <span className="min-w-0"><span className="block whitespace-nowrap text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block whitespace-nowrap text-[11px] text-slate-400">GA4 Product Analytics</span></span> : <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-500/20 text-sm font-bold text-indigo-200">J</span>}
+            {sidebarExpanded ? <span className="min-w-0"><span className="block whitespace-nowrap text-sm font-bold tracking-tight text-white">Journey Analytics</span><span className="mt-0.5 block whitespace-nowrap text-[11px] text-slate-400">GA4 Product Analytics</span></span> : <span className="grid h-9 w-9 place-items-center text-2xl font-extrabold text-white">J</span>}
           </NavLink>
         </div>
         <p className={`mt-9 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500 ${sidebarExpanded ? "" : "sr-only"}`}>Workspace</p>
@@ -90,20 +91,20 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
       </aside>
 
       <div className={`transition-[padding] duration-200 ease-out ${pinned ? "md:pl-[250px]" : "md:pl-[72px]"}`}>
-        <header className={`sticky top-0 z-[45] flex min-h-[64px] items-center justify-between gap-x-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7 ${headerCenter ? "flex-wrap gap-y-2 py-2.5 [container-type:inline-size] max-sm:gap-x-1" : ""}`}>
+        <header className={`workspace-header sticky top-0 z-[45] flex min-h-[64px] items-center justify-between gap-x-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md sm:px-7 ${headerCenter ? "flex-wrap gap-y-2 py-2.5 [container-type:inline-size] max-sm:gap-x-1" : ""}`}>
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-secondary hover:bg-surface-soft md:hidden" aria-label="Open navigation"><Menu size={19} /></button>
             
-            <div className="min-w-0"><p className="truncate text-sm font-semibold text-primary">{title}</p></div>
+            <div className="min-w-0"><p className="workspace-title truncate">{title}</p></div>
           </div>
           {headerCenter && <div className="flex min-w-0 max-w-full flex-1 items-center justify-center [@container(max-width:50rem)]:order-last [@container(max-width:50rem)]:basis-full [@container(min-width:64rem)]:absolute [@container(min-width:64rem)]:left-1/2 [@container(min-width:64rem)]:-translate-x-1/2">{headerCenter}</div>}
           <div className="flex max-w-full shrink-0 items-center gap-1.5 sm:gap-2">
             {reauthRequired
               ? <a href={googleAuthUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-2.5 py-2 text-xs font-semibold text-white hover:bg-amber-600 sm:px-3.5"><KeyRound size={14} />Re-authenticate</a>
               : googleConnected
-              ? <span className="hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
+              ? <span className="connection-badge hidden items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 sm:inline-flex"><span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />GA4 Connected</span>
               : <a href="/api/v1/auth/google" className="inline-flex items-center rounded-lg bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 sm:px-3.5">Connect Google Analytics</a>}
-            <button onClick={() => setTheme(nextTheme)} className="button-secondary !p-2" title={`Theme: ${themeLabel}. Click to switch.`} aria-label={`Theme: ${themeLabel}`}>
+            <button onClick={() => setTheme(nextTheme)} className="theme-switch rounded-xl p-2" title={`Theme: ${themeLabel}. Click to switch.`} aria-label={`Theme: ${themeLabel}`}>
               {theme === "dark" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
             {playStoreUrl ? <a href={playStoreUrl} target="_blank" rel="noreferrer" aria-label="Open app in Google Play" title="Open in Google Play" className="ml-1 grid h-9 w-9 place-items-center rounded-lg transition hover:bg-surface-soft">
@@ -126,6 +127,7 @@ export function AppShell({ profile, googleConnected = false, playStoreUrl, onLog
             </div>
           </div>
         </header>
+        {filterBar}
         <main key={location.pathname} className="app-main mx-auto max-w-[1680px] px-4 pb-6 pt-3 sm:px-8 sm:pb-9 sm:pt-4">{reauthRequired && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/60 bg-[var(--warning-bg)] px-4 py-3 text-sm text-[var(--warning-fg)]"><span className="flex items-center gap-2"><KeyRound size={16} />Your Google Analytics connection has expired. Re-authenticate to load fresh data.</span><a href={googleAuthUrl} className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-600">Re-authenticate Google</a></div>}{children}</main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onLogout={onLogout} />
