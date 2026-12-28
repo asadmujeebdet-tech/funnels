@@ -600,7 +600,7 @@ export function OverviewPage(props: Props) {
               ))}
           </div>
         )}
-        <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p>
+        {/* <p className="mt-4 text-xs leading-5 text-muted">Event population comparison: users are reported independently for each event. This does not prove that the same users completed events sequentially.</p> */}
       </>}
     </AppShell>
   );
