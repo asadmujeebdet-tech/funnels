@@ -13,7 +13,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _ne
   const poolCode = /\bEMAXCONNSESSION\b/i.test(message) ? "EMAXCONNSESSION" : code;
   if (poolCode === "P2024" || poolCode === "P2037" || poolCode === "EMAXCONNSESSION") {
     console.error("Database connection pool exhausted", poolCode);
-    res.set("Retry-After", "5");
+    res.set("Retry-After", "2");
     res.status(503).json({ code: "DATABASE_BUSY", error: "The database is busy. Please try again in a few seconds." });
     return;
   }

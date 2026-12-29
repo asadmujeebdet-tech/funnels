@@ -1,0 +1,355 @@
+dialog.ocean-motion {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tone: #1965de;
+  --tint: #e7f0ff;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  color: #0b2448;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 24px);
+  background: transparent;
+  border-radius: 24px;
+  box-shadow:
+    0 20px 75px -14px #03153348,
+    0 3px 12px #10274a0c;
+}
+.ocean-motion.action-delete {
+  --tone: #d52e52;
+  --tint: #ffe7ec;
+}
+.ocean-motion.action-filter {
+  --tone: #007f99;
+  --tint: #ddf8fb;
+}
+.ocean-motion.finished {
+  --tone: #07865d;
+  --tint: #e1f9ef;
+}
+.ocean-motion::backdrop {
+  background: #0b224451;
+  backdrop-filter: blur(2.6px);
+  animation: ocean-veil 0.22s both;
+}
+.ocean-motion .status-content {
+  position: relative;
+  background: white;
+  animation: ocean-surfaceIn 0.28s var(--ease) both;
+  border-radius: 24px;
+  width: min(330px, 90vw);
+  padding: 18px 26px 26px;
+  text-align: center;
+}
+.ocean-motion .hide-progress {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: #60738b;
+}
+.ocean-motion .hide-progress:hover {
+  background: #f0f5fb;
+  color: #14294b;
+}
+.ocean-motion :is(.mark, .success) {
+  display: grid;
+  place-items: center;
+}
+.ocean-motion .timeline div {
+  width: 48%;
+  height: 100%;
+  background: var(--tone);
+  border-radius: 10px;
+  animation: ocean-glide 1.3s ease-in-out infinite;
+}
+.ocean-motion.finished .timeline div {
+  width: 100%;
+  animation: none;
+}
+@keyframes ocean-glide {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(215%);
+  }
+}
+body:has(.ocean-motion[open]) {
+  overflow: hidden;
+}
+body:has(.ocean-motion.action-filter:not(.finished)) .metric-card > .metric-content {
+  position: relative;
+  overflow: hidden;
+}
+body:has(.ocean-motion.action-filter:not(.finished)) .metric-content::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  animation: ocean-scan 1.2s infinite ease-in-out;
+  background: linear-gradient(100deg, transparent 20%, #ffffffce 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation-delay: var(--d);
+}
+.ocean-motion .mark {
+  height: 136px;
+  background: radial-gradient(ellipse at center, var(--tint), transparent 68%);
+}
+.ocean-motion .illustration {
+  width: 156px;
+  height: 120px;
+  overflow: visible;
+}
+.ocean-motion .summary {
+  min-width: 0;
+}
+.ocean-motion .summary strong {
+  display: block;
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  font-weight: 720;
+  line-height: 1.3;
+}
+.ocean-motion .summary p {
+  font-size: 13px;
+  color: #576c88;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 5px;
+}
+.ocean-motion .timeline {
+  background: var(--tint);
+  border-radius: 10px;
+  overflow: hidden;
+  height: 4px;
+  margin-top: 20px;
+}
+.ocean-motion .success {
+  background: var(--tint);
+  color: var(--tone);
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  animation: ocean-appear 0.5s var(--ease) both;
+}
+.ocean-motion .success svg {
+  width: 55%;
+}
+.ocean-motion .success path {
+  stroke-dasharray: 1;
+  animation: ocean-checkmark 0.38s 0.09s var(--ease) both;
+}
+.ocean-motion.finished .summary {
+  animation: ocean-arrive 0.25s both;
+}
+.ocean-motion .stack path,
+.ocean-motion .stars,
+.ocean-motion .paper,
+.ocean-motion .bin,
+.ocean-motion .lid {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ocean-motion .stack path {
+  animation: ocean-assemble 0.36s var(--ease) both;
+}
+.ocean-motion .stack path:nth-child(1) {
+  animation-delay: 0.08s;
+}
+.ocean-motion .stack path:nth-child(2) {
+  animation-delay: 0.21s;
+}
+.ocean-motion .stack path:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.ocean-motion .stack {
+  transform-origin: 78px 66px;
+  animation: ocean-bounce 0.32s 0.63s ease-in-out both;
+}
+.ocean-motion .stars {
+  animation: ocean-sparkle 0.42s 0.64s both;
+}
+.ocean-motion .lid {
+  transform-origin: 92% 90%;
+  animation: ocean-openLid 1.08s both;
+}
+.ocean-motion .paper {
+  animation: ocean-dropPaper 1.08s both;
+}
+.ocean-motion .bin {
+  animation: ocean-land 1.08s ease both;
+}
+.ocean-motion .slider {
+  animation: ocean-track 1.25s cubic-bezier(0.6, 0.05, 0.35, 1) infinite alternate;
+  --a: 54px;
+  --b: 103px;
+  --c: 68px;
+}
+.ocean-motion .slider.k1 {
+  --a: 100px;
+  --b: 47px;
+  --c: 107px;
+  animation-delay: 0.08s;
+}
+.ocean-motion .slider.k2 {
+  --a: 76px;
+  --b: 111px;
+  --c: 51px;
+  animation-delay: 0.16s;
+}
+@keyframes ocean-surfaceIn {
+  from {
+    opacity: 0;
+    transform: translateY(9px) scale(0.968);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ocean-veil {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ocean-appear {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  65% {
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ocean-checkmark {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ocean-arrive {
+  from {
+    transform: translateY(5px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ocean-assemble {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.7);
+  }
+  64% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.05);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes ocean-bounce {
+  0%,
+  100% {
+    transform: none;
+  }
+  45% {
+    transform: scale(1.08, 0.95) translateY(4px);
+  }
+}
+@keyframes ocean-sparkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+@keyframes ocean-openLid {
+  0%,
+  4%,
+  82%,
+  100% {
+    transform: none;
+  }
+  30%,
+  63% {
+    transform: translate(3px, -5px) rotate(68deg);
+  }
+}
+@keyframes ocean-dropPaper {
+  0%,
+  22% {
+    opacity: 0;
+    transform: translate(-8px, -18px) rotate(-34deg);
+  }
+  36% {
+    opacity: 1;
+    transform: translate(-4px, -16px) rotate(-12deg);
+  }
+  67%,
+  100% {
+    transform: translate(0, 42px) rotate(6deg);
+  }
+}
+@keyframes ocean-land {
+  0%,
+  74%,
+  100% {
+    transform: none;
+  }
+  84% {
+    transform: translateY(4px) scale(1.06, 0.95);
+  }
+}
+@keyframes ocean-track {
+  0% {
+    transform: translateX(var(--a));
+  }
+  44% {
+    transform: translateX(var(--b));
+  }
+  88%,
+  100% {
+    transform: translateX(var(--c));
+  }
+}
+@keyframes ocean-scan {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ocean-motion *,
+  .ocean-motion::backdrop,
+  body:has(.ocean-motion) .metric-content::after {
+    animation: none !important;
+  }
+  .ocean-motion .slider {
+    transform: translateX(var(--c));
+  }
+  .ocean-motion .paper {
+    opacity: 0;
+  }
+}

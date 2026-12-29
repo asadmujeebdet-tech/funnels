@@ -7,6 +7,24 @@ import { getOwnedApp } from "../services/apps";
 export const featuresRouter = Router();
 featuresRouter.use(requireAuth);
 
+// One query for the workspace plus one batched relation load for all steps.
+featuresRouter.get("/features", async (req, res, next) => {
+  try {
+    if (!req.profileId) {
+      res.sendStatus(401);
+      return;
+    }
+    const features = await prisma.feature.findMany({
+      where: { app: { ownerProfileId: req.profileId } },
+      include: { events: { orderBy: { position: "asc" } } },
+      orderBy: [{ appsId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+    res.set("Cache-Control", "no-store").json(features);
+  } catch (error) {
+    next(error);
+  }
+});
+
 featuresRouter.get("/apps/:appId/features", async (req, res, next) => {
   try {
     await getOwnedApp(req.params.appId, req.profileId!);
@@ -25,14 +43,6 @@ featuresRouter.post("/apps/:appId/features", async (req, res, next) => {
   try {
     await getOwnedApp(req.params.appId, req.profileId!);
     const data = createFeatureSchema.parse(req.body);
-    const existingFeature = await prisma.feature.findFirst({
-      where: { appsId: req.params.appId, name: data.name },
-      select: { id: true },
-    });
-    if (existingFeature) {
-      res.status(409).json({ error: `A funnel named "${data.name}" already exists for this application. Open the saved funnel to edit it, or choose a different name.` });
-      return;
-    }
     const lastFeature = await prisma.feature.findFirst({
       where: { appsId: req.params.appId },
       orderBy: { sortOrder: "desc" },
@@ -49,8 +59,7 @@ featuresRouter.post("/apps/:appId/features", async (req, res, next) => {
     });
     res.status(201).json(feature);
   } catch (error) {
-    // The pre-check provides a friendly message; this also handles concurrent
-    // requests where two identical names are submitted at nearly the same time.
+    // Rely on the database uniqueness constraint, including concurrent submissions.
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
       const target = "meta" in error && error.meta && typeof error.meta === "object" && "target" in error.meta
         ? error.meta.target
@@ -147,10 +156,15 @@ featuresRouter.patch("/features/:featureId", async (req, res, next) => {
 
 featuresRouter.delete("/features/:featureId", async (req, res, next) => {
   try {
-    // Atomic, ownership-scoped and idempotent: no read/delete race.
-    await prisma.feature.deleteMany({ where: {
-      id: req.params.featureId, app: { ownerProfileId: req.profileId! },
-    } });
+    if (!req.profileId) {
+      res.sendStatus(401);
+      return;
+    }
+    // A repeated confirmation or retry may arrive after the row is gone.
+    // Match this ID and owner together. The DB cascades to the ordered steps.
+    await prisma.feature.deleteMany({
+      where: { id: req.params.featureId, app: { ownerProfileId: req.profileId } },
+    });
     res.status(204).end();
   } catch (error) {
     next(error);

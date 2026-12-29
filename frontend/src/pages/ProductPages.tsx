@@ -45,7 +45,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
-import { ActionIllustration } from "../components/ActionIllustration";
+import { useIllustration } from "../components/ActionIllustration";
 import { AppShell } from "../components/AppShell";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { services, type ApplicationInput, type EventMode } from "../services/api";
@@ -304,6 +304,14 @@ export function OverviewPage(props: Props) {
   const [timeZoneState, setTimeZoneState] = useState<{ key: string; timeZone: string | null }>({ key: "", timeZone: null });
   const [data, setData] = useState<OverviewSnapshot | null>(null);
   const inFlight = useRef(false);
+  const { begin, overlay } = useIllustration();
+  const filterTask = useRef<ReturnType<typeof begin> | null>(null);
+  const deletedIds = useRef(new Set<string>());
+  const deletion = useFunnelDeletion(id => {
+    // A background refresh started before the delete can still contain this ID.
+    deletedIds.current.add(id);
+    setData(current => current && { ...current, funnels: current.funnels.filter(row => row.id !== id) });
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [gridView, setGridView] = useState(() => { try { return localStorage.getItem("journey-analytics-grid") === "1"; } catch { return false; } });
@@ -400,10 +408,18 @@ export function OverviewPage(props: Props) {
         throw new Error("The server did not confirm the selected event mode. Check the backend deployment.");
       }
       if (requestId !== requestSequence.current) return;
-      setData(response);
+      setData({ ...response, funnels: response.funnels.filter(row => !deletedIds.current.has(row.id)) });
+      if (!background) {
+        filterTask.current?.success();
+        filterTask.current = null;
+      }
       setError("");
     } catch (loadError) {
       if (requestId !== requestSequence.current) return;
+      if (!background) {
+        filterTask.current?.fail();
+        filterTask.current = null;
+      }
       const message = messageFrom(loadError);
       setError(message);
       if (notifyErrors) throw loadError;
@@ -415,6 +431,20 @@ export function OverviewPage(props: Props) {
     }
   }, [appId, app?.ga4PropertyId, props.googleConnected, timeZoneReady, startDate, endDate, version, country, eventMode]);
   useRegisterRefresh(() => loadAnalytics(true), [loadAnalytics]);
+  // Initial load, timezone resolution and polling don't count as user changes.
+  const lastFilters = useRef<string | null>(null);
+  const filtersKey = JSON.stringify([appId, version, country, eventMode, range?.start, range?.end]);
+  useEffect(() => {
+    if (!app) return;
+    const changed = lastFilters.current !== null && lastFilters.current !== filtersKey;
+    lastFilters.current = filtersKey;
+    if (changed && props.googleConnected && app.ga4PropertyId) {
+      filterTask.current = begin("filter", [app.name, version || "All versions"].join(" · "));
+    } else if (!props.googleConnected || !app.ga4PropertyId) {
+      filterTask.current?.fail();
+      filterTask.current = null;
+    }
+  }, [app, begin, filtersKey, props.googleConnected, version]);
   useEffect(() => {
     setData(null);
     setError("");
@@ -492,7 +522,7 @@ export function OverviewPage(props: Props) {
   const filterBar = apps.length > 0 && (
     <section aria-label="Filters" className="overview-filters relative z-30">
       <div className="overview-fields">
-        <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { setAppId(value); setVersion(""); setCountry(""); changeSearch(""); setData(null); }} /></div>
+        <div><label className="label" htmlFor="overview-app">Application</label><ApplicationPicker id="overview-app" apps={apps} value={appId} onChange={(value) => { if (value === appId) return; setAppId(value); setVersion(""); setCountry(""); changeSearch(""); setData(null); }} /></div>
         {app && <div className="overview-release">
           <span>Latest version <strong>{playMetadata.latestVersion || "—"}</strong></span>
           <span>Updated <strong>{formattedLastUpdate}</strong></span>
@@ -517,7 +547,7 @@ export function OverviewPage(props: Props) {
         </div>
         <div className="overview-date">
           <label className="label" htmlFor="overview-dates">Date range</label>
-          <DateRangePicker start={startDate} end={endDate} max={anchorToday} onChange={(from, to) => setRange({ start: from, end: to })} />
+          <DateRangePicker start={startDate} end={endDate} max={anchorToday} onChange={(from, to) => { if (from !== startDate || to !== endDate) setRange({ start: from, end: to }); }} />
         </div>
       </div>
       {loading && <div className="filter-progress" aria-hidden="true"><span /></div>}
@@ -526,11 +556,13 @@ export function OverviewPage(props: Props) {
 
   return (
     <AppShell profile={props.profile} googleConnected={props.googleConnected} playStoreUrl={app ? (app.packageName ? `https://play.google.com/store/apps/details?id=${encodeURIComponent(app.packageName)}` : app.appUrl || undefined) : undefined} onLogout={props.onLogout} headerCenter={eventModeToggle} filterBar={filterBar}>
+      {overlay}
+      {deletion.dialog}
       {appsError && <div className="mb-4"><Alert>{appsError}</Alert></div>}
       {error && <div className="mb-4"><Alert><CircleAlert size={16} />{error}</Alert></div>}
       {!apps.length ? <Card><Empty title="Add your first app" description="Manage Apps is where you connect an application and its GA4 property." action={<Link className="button-primary" to="/apps"><Plus size={15} /> Manage Apps</Link>} /></Card> : <>
         <div className="overview-workspace">
-          {loading && <div className="action-filter" role="status"><ActionIllustration kind="filter"/><div><strong>Applying filters</strong><p>Loading analytics…</p></div></div>}
+
           <div className="overview-metrics" aria-busy={loading}
             role="group" aria-label="App metrics for all sessions" title="App metrics for all sessions">
             {cards.map((item, i) => <MetricCard key={item.label} {...item} index={i} />)}
@@ -582,7 +614,10 @@ export function OverviewPage(props: Props) {
           </div>
           {endDate === anchorToday && <p className="mt-1.5 text-xs text-secondary">Today’s GA4 data is still processing.</p>}
         </div>
-        {loading && !data ? <Card><Skeleton rows={5} /></Card> : !data?.funnels.length ? (
+        {loading && !data ? <Card><Skeleton rows={5} /></Card> : error && !data ? (
+          <Card><Empty title="Could not load funnels" description="Try loading this report again."
+            action={<button className="button-secondary" onClick={() => void loadAnalytics()}>Retry</button>} /></Card>
+        ) : !data?.funnels.length ? (
           <Card><Empty title={`No funnels created for ${app?.name ?? "this application"}.`} description="Create your first funnel to start analyzing user journeys." action={<Link className="button-primary" to={`/funnels?app=${encodeURIComponent(appId)}&create=1`}><Plus size={15} /> Create Funnel</Link>} /></Card>
         ) : !orderedFunnels.length ? (
           <Card><div role="status"><Empty title="No matching funnels or events" description="Try another name or clear your search."
@@ -598,6 +633,7 @@ export function OverviewPage(props: Props) {
               {orderedFunnels.map((funnel) => (
                 <FunnelSection key={funnel.id} sortMode={sortMode} funnel={funnel} expanded={isExpanded(funnel.id)}
                   onToggle={() => updateExpanded((current) => ({ ...current, [funnel.id]: !(current[funnel.id] ?? Boolean(query)) }))}
+                  onDelete={() => deletion.ask({ id: funnel.id, name: funnel.name, appName: app?.name ?? "" })}
                   onEdit={() => navigate(`/funnels?app=${encodeURIComponent(appId)}&edit=${encodeURIComponent(funnel.id)}`)} />
               ))}
           </div>
@@ -622,12 +658,13 @@ function funnelGlyph(name: string) {
 }
 
 type FunnelSummary = OverviewData["funnels"][number];
-function FunnelSection({ sortMode, funnel, expanded, onToggle, onEdit }: {
+function FunnelSection({ sortMode, funnel, expanded, onToggle, onEdit, onDelete }: {
   sortMode: "default" | "asc" | "desc";
   funnel: FunnelSummary;
   expanded: boolean;
   onToggle: () => void;
   onEdit: () => void;
+  onDelete: () => void;
 }) {
   const rows = funnel.events;
   // Default keeps the stored funnel order; asc/desc sort by total users.
@@ -663,9 +700,14 @@ function FunnelSection({ sortMode, funnel, expanded, onToggle, onEdit }: {
         <div className="funnel-events-count">
           <span className="sr-only">Event count </span>{top?.eventCount.toLocaleString() ?? "—"}
         </div>
-        <button type="button" className="funnel-edit" onClick={onEdit} aria-label={`Edit ${funnel.name}`} title="Edit funnel">
-          <Pencil size={15} />
-        </button>
+        <div className="funnel-actions">
+          <button type="button" className="funnel-edit" onClick={onEdit} aria-label={`Edit ${funnel.name}`} title="Edit funnel">
+            <Pencil size={15} />
+          </button>
+          <button type="button" className="funnel-remove" onClick={onDelete} aria-label={`Delete ${funnel.name}`} title="Delete funnel">
+            <Trash2 size={15} />
+          </button>
+        </div>
       </div>
       <div id={`steps-${funnel.id}`} className={`collapse-grid ${expanded ? "open" : ""}`} aria-hidden={!expanded}>
         <div>{expanded && <><ul className="mobile-steps divide-y divide-line border-t border-line" aria-label={`${funnel.name} events`}>{displayRows.map((event) => {
@@ -697,7 +739,8 @@ const funnelSchema = z.object({ appId: z.string().min(1, "Select an application"
 type SavedFunnel = { app: Application; feature: Feature };
 const eventKey = (value: string) => value.trim().toLowerCase();
 
-function FunnelEditor({ apps, initialApp, existing, saved, connected, onSave, onClose }: {
+function FunnelEditor({ apps, initialApp, existing, saved, connected, onSave, onClose, begin }: {
+  begin: ReturnType<typeof useIllustration>["begin"];
   apps: Application[];
   initialApp: Application;
   existing?: Feature;
@@ -789,12 +832,17 @@ function FunnelEditor({ apps, initialApp, existing, saved, connected, onSave, on
     saveLock.current = true;
     setSaving(true);
     setSaveError("");
+    const progress = begin(existing ? "edit" : "create", parsed.data.name);
     try {
       const feature = existing
         ? await services.updateFeature(existing.id, parsed.data.name, parsed.data.events)
         : await services.createFeature(appId, parsed.data.name, parsed.data.events);
+      progress.success();
       onSave({ app, feature });
-    } catch (err) { setSaveError(messageFrom(err)); }
+    } catch (err) {
+      progress.fail();
+      setSaveError(messageFrom(err));
+    }
     finally { saveLock.current = false; setSaving(false); }
   };
 
@@ -806,7 +854,7 @@ function FunnelEditor({ apps, initialApp, existing, saved, connected, onSave, on
         <h2 id="builder-title">{existing ? "Edit funnel" : "Create funnel"}</h2>
         <button type="button" className="builder-icon" aria-label="Close editor" disabled={saving} onClick={close}><X size={19} /></button>
       </div>
-      {saving && <div className="action-saving" role="status"><ActionIllustration kind="create"/><strong>{existing ? "Updating funnel" : "Creating funnel"}</strong><p>Saving your ordered events…</p></div>}
+
       {discard ? <div className="builder-confirm">
         <h3>Discard your changes?</h3><p>Your unsaved funnel changes will be lost.</p>
         <div><button type="button" className="button-secondary" autoFocus onClick={() => setDiscard(false)}>Keep editing</button>
@@ -911,11 +959,7 @@ export function FunnelsPage(props: Props) {
   const [reordering, setReordering] = useState("");
   const [draggingFunnelId, setDraggingFunnelId] = useState("");
   const [dragOverFunnelId, setDragOverFunnelId] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
-  const [deletingFunnel, setDeletingFunnel] = useState(false);
-  const deleteLock = useRef(false);
-  const [completed, setCompleted] = useState<"create" | "delete" | null>(null);
-  useEffect(() => { if (!completed) return; const timer = setTimeout(() => setCompleted(null), 1800); return () => clearTimeout(timer); }, [completed]);
+  const { begin, overlay } = useIllustration();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useWorkspace();
   const loadSequence = useRef(0);
@@ -924,13 +968,13 @@ export function FunnelsPage(props: Props) {
     if (!apps.length) { setFeatures([]); return; }
     setLoading(true);
     try {
-      const result: SavedFunnel[][] = [];
-      for (const selectedApp of apps) {
-        if (request !== loadSequence.current) return;
-        result.push((await services.features(selectedApp.id)).map(feature => ({ app: selectedApp, feature })));
-      }
+      const result = await services.allFeatures();
       if (request !== loadSequence.current) return;
-      setFeatures(result.flat());
+      const appsById = new Map(apps.map(app => [app.id, app]));
+      setFeatures(result.flatMap(feature => {
+        const app = appsById.get(feature.appsId);
+        return app ? [{ app, feature }] : [];
+      }));
       setError("");
     } catch (loadError) { if (request === loadSequence.current) setError(messageFrom(loadError)); throw loadError; }
     finally { if (request === loadSequence.current) setLoading(false); }
@@ -958,8 +1002,6 @@ export function FunnelsPage(props: Props) {
       setFeatures(items => [...items.filter(item => item.feature.id !== row.feature.id), row]);
       if (loading) void loadFeatures().catch(() => undefined);
       setExpandedApps(items => ({ ...items, [row.app.id]: true }));
-      toast(editing ? "Funnel updated." : "Funnel created.");
-      if (!editing) setCompleted("create");
     }
     setSearchParams(next, { replace: true });
   };
@@ -969,22 +1011,12 @@ export function FunnelsPage(props: Props) {
     next.set("create", "1");
     setSearchParams(next, { replace: true });
   };
-  const deleteFunnel = async () => {
-    if (!pendingDelete || deleteLock.current) return;
-    deleteLock.current = true;
-    setDeletingFunnel(true);
-    setError("");
-    try {
-      await services.deleteFeature(pendingDelete.id);
-      setFeatures((current) => current.filter((row) => row.feature.id !== pendingDelete.id));
-      if (editing === pendingDelete.id) closeEditor();
-      if (loading) void loadFeatures().catch(() => undefined);
-      toast("Funnel deleted.");
-      setCompleted("delete");
-      setPendingDelete(null);
-    } catch (deleteError) { setError(messageFrom(deleteError)); setPendingDelete(null); }
-    finally { deleteLock.current = false; setDeletingFunnel(false); }
-  };
+  const deletion = useFunnelDeletion(id => {
+    loadSequence.current++;
+    setLoading(false);
+    setFeatures(current => current.filter(row => row.feature.id !== id));
+    if (editing === id) closeEditor();
+  });
   const persistFunnelOrder = async (appKey: string, orderedRows: Array<{ app: Application; feature: Feature }>) => {
     const ids = orderedRows.map((item) => item.feature.id);
     setReordering(appKey);
@@ -1016,13 +1048,13 @@ export function FunnelsPage(props: Props) {
         : !appsLoading && <Link className="button-primary" to="/apps">Manage apps</Link>} />
       {(error || appsError) && <div className="mb-4"><Alert>{error || appsError}</Alert></div>}
       {initialApp && (current || (!editing && searchParams.get("create") === "1")) &&
-        <FunnelEditor key={editing ?? "new"} apps={apps} initialApp={initialApp} existing={current?.feature} saved={features}
+        <FunnelEditor begin={begin} key={editing ?? "new"} apps={apps} initialApp={initialApp} existing={current?.feature} saved={features}
           connected={Boolean(props.googleConnected)} onSave={closeEditor} onClose={() => closeEditor()} />}
 
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600"><Layers size={16} /></span><h2 className="text-base font-semibold text-primary">Saved Funnels</h2></div><p className="mt-1 text-xs text-secondary">{features.length} funnels across {new Set(features.map((row) => row.app.id)).size} apps</p></div>
-          <div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures()} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div>
+          <div className="flex gap-2"><div className="relative"><Search size={14} className="absolute left-3 top-3 text-muted" /><input className="field !py-2 !pl-9 !text-xs" placeholder="Search funnels" value={searchParams.get("search") ?? ""} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("search", event.target.value); else next.delete("search"); setSearchParams(next, { replace: true }); }} /></div><button className="button-secondary !px-2.5 !py-2" onClick={() => void loadFeatures().catch(() => undefined)} aria-label="Refresh saved funnels"><RefreshCw size={15} /></button></div>
         </div>
         {loading || appsLoading ? <Skeleton rows={4} /> : !apps.length ? <Empty title="Add an application first" description="Connect an app to start building funnels." /> : !appGroups.length
           ? <Empty title={features.length ? "No funnels match your search" : "No funnels created yet"} description={features.length ? "Try another search term." : "Your saved funnels will appear here, grouped by application, as soon as you create one."} action={!features.length ? <button className="button-primary" onClick={openCreateEditor}><Plus size={15} /> Create your first funnel</button> : undefined} />
@@ -1047,7 +1079,7 @@ export function FunnelsPage(props: Props) {
                     <div className="flex items-center gap-1">
 
                       <button className="rounded-lg p-2 text-blue-600 transition hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { const next = new URLSearchParams(searchParams); next.set("app", row.app.id); next.set("edit", row.feature.id); next.delete("create"); setSearchParams(next); }} title="Edit" aria-label={"Edit " + row.feature.name}><Pencil size={14} /></button>
-                      <button className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => setPendingDelete({ id: row.feature.id, name: row.feature.name })} title="Delete" aria-label={"Delete " + row.feature.name}><Trash2 size={14} /></button>
+                      <button className="rounded-lg p-2 text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/40" onClick={() => deletion.ask({ id: row.feature.id, name: row.feature.name, appName: row.app.name })} title="Delete" aria-label={"Delete " + row.feature.name}><Trash2 size={14} /></button>
                       <Link className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950/40" to={"/overview?app=" + encodeURIComponent(row.app.id)} title="View funnel analytics" aria-label={"View " + row.feature.name + " analytics"}><ArrowRight size={14} /></Link>
                     </div>
                   </div>)}</div>
@@ -1057,18 +1089,58 @@ export function FunnelsPage(props: Props) {
           </table></div>}
       </Card>
 
-      {completed && <div className="action-complete" role="status"><ActionIllustration kind={completed} done/><strong>{completed === "create" ? "Funnel created" : "Funnel deleted"}</strong></div>}
-      {pendingDelete && <ConfirmDialog illustrated busy={deletingFunnel} title="Delete funnel?" description={"Delete “" + pendingDelete.name + "” and its ordered events? This action cannot be undone."} onCancel={() => setPendingDelete(null)} onConfirm={() => void deleteFunnel()} />}
+      {overlay}
+      {deletion.dialog}
     </AppShell>
   );
 }
-function ConfirmDialog({ title, description, onCancel, onConfirm, busy = false, illustrated = false }: { illustrated?: boolean; busy?: boolean; title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
+
+type DeleteTarget = { id: string; name: string; appName: string };
+
+function useFunnelDeletion(onDeleted: (id: string) => void) {
+  const [target, setTarget] = useState<DeleteTarget | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const locked = useRef(false);
+  const { begin, overlay } = useIllustration();
+  const confirm = async () => {
+    if (!target || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setError("");
+    const progress = begin("delete", target.name);
+    try {
+      await services.deleteFeature(target.id);
+      onDeleted(target.id);
+      setTarget(null);
+      progress.success();
+    } catch (err) {
+      progress.fail();
+      setError(messageFrom(err));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  };
+  return {
+    ask: (item: DeleteTarget) => { if (!locked.current) { setError(""); setTarget(item); } },
+    dialog: <>
+      {target && <ConfirmDialog title="Delete funnel?" busy={busy} error={error}
+        description={`Delete “${target.name}” and its ordered events from ${target.appName}? This action cannot be undone.`}
+        onCancel={() => { if (!locked.current) setTarget(null); }} onConfirm={() => void confirm()} />}
+      {overlay}
+    </>,
+  };
+}
+
+function ConfirmDialog({ title, description, onCancel, onConfirm, busy = false, error }: { error?: string; busy?: boolean; title: string; description: string; onCancel: () => void; onConfirm: () => void }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     cancelRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog.ocean-motion[open]")) return;
       if (busy && event.key === "Tab") { event.preventDefault(); return; }
       if (!busy && event.key === "Escape") onCancel();
       if (event.key === "Tab") {
@@ -1081,7 +1153,7 @@ function ConfirmDialog({ title, description, onCancel, onConfirm, busy = false, 
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
   }, [onCancel, busy]);
-  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}><div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="w-full max-w-md"><Card className="anim-pop p-5">{illustrated && <ActionIllustration kind="delete"/>}<h2 id="confirm-title" className="text-base font-semibold text-primary">{title}</h2><p id="confirm-desc" className="mt-2 text-sm leading-6 text-secondary">{description}</p><div className="mt-5 flex justify-end gap-2"><button ref={cancelRef} disabled={busy} className="button-secondary" onClick={onCancel}>Cancel</button><button ref={confirmRef} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />{busy ? "Deleting…" : "Delete"}</button></div></Card></div></div>;
+  return <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}><div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="w-full max-w-md"><Card className="anim-pop p-5"><h2 id="confirm-title" className="text-base font-semibold text-primary">{title}</h2><p id="confirm-desc" className="mt-2 break-words text-sm leading-6 text-secondary">{description}</p>{error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}<div className="mt-5 flex justify-end gap-2"><button ref={cancelRef} disabled={busy} className="button-secondary" onClick={onCancel}>Cancel</button><button ref={confirmRef} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700" onClick={onConfirm}><Trash2 size={14} />{busy ? "Deleting…" : "Delete"}</button></div></Card></div></div>;
 }
 
 const appSchema = z.object({

@@ -6,14 +6,16 @@ import { config } from "./env";
 function vercelPoolerUrl(value: string | undefined): string | undefined {
   if (!value || process.env.VERCEL !== "1" || !URL.canParse(value)) return undefined;
   const url = new URL(value);
-  if (!["postgres:", "postgresql:"].includes(url.protocol)
-    || !url.hostname.toLowerCase().endsWith(".pooler.supabase.com")
-    || !["", "5432", "6543"].includes(url.port)) return undefined;
+  if (!["postgres:", "postgresql:"].includes(url.protocol)) return undefined;
 
-  // Only the Supabase shared pooler uses these ports to select the mode.
-  url.port = "6543";
-  url.searchParams.set("pgbouncer", "true");
-  url.searchParams.set("connection_limit", "1");
+  if (url.hostname.toLowerCase().endsWith(".pooler.supabase.com")
+    && ["", "5432", "6543"].includes(url.port)) {
+    url.port = "6543";
+    url.searchParams.set("pgbouncer", "true");
+    url.searchParams.set("connection_limit", "1");
+  }
+  // Direct PostgreSQL connections also need a conservative serverless default.
+  if (!url.searchParams.has("connection_limit")) url.searchParams.set("connection_limit", "1");
   if (!url.searchParams.has("pool_timeout")) url.searchParams.set("pool_timeout", "20");
   return url.toString();
 }

@@ -19,16 +19,23 @@ export const googleReconnectUrl = `${apiBaseUrl}/auth/google?reconnect=1`;
 export const api = axios.create({
   baseURL: apiBaseUrl,
   withCredentials: true,
+  timeout: 65000,
   headers: { "Content-Type": "application/json" },
 });
 
 export const REAUTH_EVENT = "google-reauth-required";
 api.interceptors.response.use((response) => response, async (error) => {
   const request = error?.config;
-  if (request && ["get", "delete"].includes(request.method) && error?.response?.data?.code === "DATABASE_BUSY" && !request._busyRetried) {
-    request._busyRetried = true;
-    await new Promise(resolve => setTimeout(resolve, 5000 + Math.random() * 500));
-    return api.request(request);
+  // The session check already has its own retry budget. Never replay a POST.
+  if (request && request.url !== "/auth/me" && ["get", "delete"].includes(request.method)
+      && error.response?.status === 503 && error.response.data?.code === "DATABASE_BUSY"
+      && !request._busyRetried) {
+    const seconds = Number(error.response.headers?.["retry-after"] ?? 2);
+    if (Number.isFinite(seconds) && seconds >= 0 && seconds <= 10) {
+      request._busyRetried = true;
+      await new Promise(resolve => setTimeout(resolve, Math.max(500, seconds * 1000) + Math.random() * 450));
+      return api.request(request);
+    }
   }
   if (error?.response?.data?.code === "GOOGLE_REAUTH_REQUIRED") window.dispatchEvent(new Event(REAUTH_EVENT));
   return Promise.reject(error);
@@ -46,6 +53,7 @@ export const services = {
     (await api.get<{ latestVersion: string | null; lastUpdated: string | null }>(`/apps/${appId}/google-play-metadata`)).data,
   validateProperty: async (appId: string, propertyId: string) =>
     (await api.post(`/apps/${appId}/ga4/validate-property`, { propertyId })).data,
+  allFeatures: async () => (await api.get<Array<Feature & { appsId: string }>>("/features")).data,
   features: async (appId: string) => (await api.get<Feature[]>(`/apps/${appId}/features`)).data,
   reorderFeatures: async (appId: string, featureIds: string[]) => (await api.put(`/apps/${appId}/features/order`, { featureIds })).data,
   createFeature: async (appId: string, name: string, events: string[]) =>
