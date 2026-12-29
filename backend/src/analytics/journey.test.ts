@@ -34,13 +34,13 @@ test("supports features with 50 or more events and nulls drops after a zero popu
 });
 
 test("offline names are resolved once per step without changing online or saved names", () => {
-  const names = ["screen_view", "off_Open", "close_off", "off_screen_view", "screen_view_off", "turn_off_now"];
+  const names = ["screen_view", "off_Open", "close_off", "off_screen_view", "screen_view_off", "screen_view_offline", "off_save", "save_offline", "turn_off_now"];
   const events = names.map(eventName => ({ eventName }));
   assert.deepEqual(journeySteps(events, "offline"), [
-    { eventName: "screen_view_off", alternateEventName: "off_screen_view" },
-    { eventName: "Open_off", alternateEventName: "off_Open" },
-    { eventName: "close_off", alternateEventName: "off_close" },
-    { eventName: "turn_off_now_off", alternateEventName: "off_turn_off_now" },
+    { eventName: "screen_view_off", alternateEventName: "off_screen_view", additionalAlternateEventNames: ["screen_view_offline"] },
+    { eventName: "Open_off", alternateEventName: "off_Open", additionalAlternateEventNames: ["Open_offline"] },
+    { eventName: "close_off", alternateEventName: "off_close", additionalAlternateEventNames: ["close_offline"] },
+    { eventName: "turn_off_now_off", alternateEventName: "off_turn_off_now", additionalAlternateEventNames: ["turn_off_now_offline"] },
   ]);
   assert.deepEqual(journeySteps(events, "online"), events);
   assert.deepEqual(events.map(event => event.eventName), names);
@@ -70,7 +70,7 @@ test("prefix-only and suffix-only steps share a lookup and keep the actual GA4 n
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].dimensionFilter?.filter?.inListFilter, {
     caseSensitive: false,
-    values: ["missing_off", "off_missing", "save_off", "off_save", "screen_view_off", "off_screen_view"],
+    values: ["missing_off", "off_missing", "missing_offline", "save_off", "off_save", "save_offline", "screen_view_off", "off_screen_view", "screen_view_offline"],
   });
   const points = buildJourney(steps.map(step => step.eventName), populations);
   assert.deepEqual(points.map(p => [p.eventName, p.activeUsers, p.eventCount, p.dropPercentage]), [
