@@ -190,13 +190,16 @@ export async function getEventPopulations(
   country?: string,
   options: ReadOptions = {},
 ): Promise<Map<string, EventPopulation>> {
-  const aliases = new Map(steps.map(({ eventName, alternateEventName }) => [eventName, alternateEventName]));
+  const aliases = new Map(steps.map(({ eventName, alternateEventName, additionalAlternateEventNames }) => [
+    eventName,
+    [alternateEventName, ...(additionalAlternateEventNames ?? [])].filter((name): name is string => Boolean(name)),
+  ]));
   if (!aliases.size) return new Map();
   const groups = [...aliases.keys()].sort().map((name) => {
-    const alternate = aliases.get(name);
-    return alternate ? [name, alternate] : [name];
+    const alternates = aliases.get(name) ?? [];
+    return [name, ...alternates];
   });
-  const key = `populations-v7:${propertyId}:${JSON.stringify([groups, startDate, endDate, appVersion, country])}`;
+  const key = `populations-v8:${propertyId}:${JSON.stringify([groups, startDate, endDate, appVersion, country])}`;
   const result = await readReport(key, cacheTtlForRange(endDate), options, async () => {
     const filters = reportFilters(appVersion, country);
     function request(values: string[]) {
@@ -217,11 +220,13 @@ export async function getEventPopulations(
     if ((report.rowCount ?? 0) > rows.length) throw new Error("Incomplete GA4 event report");
     const byName = new Map(rows.map(row => [row.dimensionValues?.[0]?.value?.toLowerCase(), row]));
     return Promise.all(groups.map(async (names): Promise<[string, EventPopulation]> => {
-      const [primary, alternate] = names;
+      const [primary, ...alternates] = names;
       const first = byName.get(primary.toLowerCase());
-      const second = alternate ? byName.get(alternate.toLowerCase()) : undefined;
-      let row = first ?? second;
-      if (first && second) {
+      const presentAlternates = alternates.filter(name => byName.has(name.toLowerCase()));
+      const matchingRows = [first, ...presentAlternates.map(name => byName.get(name.toLowerCase()))]
+        .filter((value): value is NonNullable<typeof value> => Boolean(value));
+      let row = matchingRows[0];
+      if (matchingRows.length > 1) {
         // A user can fire both aliases. Only mixed steps need a second, ungrouped GA4 report
         // to count that user once. This shares the normal request limiter and snapshot cache.
         const [combined] = await runReportWithDiagnostics(client, "offline-event-total", request(names));
@@ -229,8 +234,8 @@ export async function getEventPopulations(
         if (!row) throw new Error("Missing GA4 total for offline event aliases");
       }
       return [primary, {
-        eventName: !first && second ? alternate : primary,
-        ...(first && second ? { alternateEventName: alternate } : {}),
+        eventName: first ? primary : presentAlternates[0] ?? primary,
+        ...(matchingRows.length > 1 ? { alternateEventName: presentAlternates[0] } : {}),
         // Legacy journey consumers use activeUsers for the per-event Total users column.
         activeUsers: Number(row?.metricValues?.[0]?.value ?? 0),
         eventCount: Number(row?.metricValues?.[1]?.value ?? 0),
