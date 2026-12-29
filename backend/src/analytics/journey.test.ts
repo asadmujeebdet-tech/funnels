@@ -145,3 +145,21 @@ test("second sessions query only tagged steps and count distinct users across al
     ["Open_ss", 10, 15, null], ["save_ss", 6, 8, 40], ["missing_ss", 0, 0, 100],
   ]);
 });
+
+
+test("online mode excludes all three explicitly configured offline naming conventions", () => {
+  const names = [
+    "step_5_screen_launch",
+    "step_5_screen_launch_off",
+    "off_step_5_continue_click",
+    "step_5_5days_week_click_offline",
+    "step_5_continue_click",
+  ];
+  assert.deepEqual(
+    journeySteps(names.map(eventName => ({ eventName })), "online"),
+    [
+      { eventName: "step_5_screen_launch" },
+      { eventName: "step_5_continue_click" },
+    ],
+  );
+});
