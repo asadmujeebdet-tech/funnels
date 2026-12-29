@@ -4,6 +4,7 @@ export const SECOND_SESSION_SUFFIX = "_ss";
 export type JourneyStep = {
   eventName: string;
   alternateEventName?: string;
+  additionalAlternateEventNames?: string[];
 };
 
 // Resolve names only for reporting. Keep the first position when a funnel lists both aliases.
@@ -24,16 +25,24 @@ export function journeySteps(
       continue;
     }
     const prefixed = eventName.startsWith("off_");
+    const offlineSuffixed = eventName.endsWith("_offline");
     const suffixed = eventName.endsWith("_off");
-    if (prefixed && suffixed) {
-      steps.set(eventName, { eventName });
-      continue;
-    }
-    const base = prefixed ? eventName.slice(4) : suffixed ? eventName.slice(0, -4) : eventName;
-    const suffix = `${base}_off`;
-    const prefix = `off_${base}`;
-    // The existing suffix is the stable lookup key. A prefix-only result carries its real GA4 name.
-    steps.set(suffix, suffix === prefix ? { eventName: suffix } : { eventName: suffix, alternateEventName: prefix });
+    const base = prefixed
+      ? eventName.slice(4)
+      : offlineSuffixed
+        ? eventName.slice(0, -8)
+        : suffixed
+          ? eventName.slice(0, -4)
+          : eventName;
+    const suffix = base + "_off";
+    const prefix = "off_" + base;
+    const offlineSuffix = base + "_offline";
+    // Accept all three Firebase event-name conventions while querying every alias.
+    steps.set(suffix, {
+      eventName: suffix,
+      alternateEventName: prefix,
+      additionalAlternateEventNames: [offlineSuffix],
+    });
   }
   return [...steps.values()];
 }
