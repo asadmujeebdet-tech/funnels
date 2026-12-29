@@ -12,7 +12,17 @@ export function journeySteps(
   events: ReadonlyArray<{ eventName: string }>,
   mode: typeof EVENT_MODES[number],
 ): JourneyStep[] {
-  if (mode === "online") return events.map(({ eventName }) => ({ eventName }));
+  if (mode === "online") {
+    // Offline-tagged events may be explicitly saved as funnel steps. Never include
+    // those steps in Online mode; the three offline suffix/prefix conventions are reserved.
+    return events
+      .filter(({ eventName }) =>
+        !eventName.startsWith("off_") &&
+        !eventName.endsWith("_off") &&
+        !eventName.endsWith("_offline"),
+      )
+      .map(({ eventName }) => ({ eventName }));
+  }
 
   const steps = new Map<string, JourneyStep>();
   for (const { eventName } of events) {
