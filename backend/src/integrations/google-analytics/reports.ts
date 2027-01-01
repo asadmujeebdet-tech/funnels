@@ -230,8 +230,9 @@ export async function getEventPopulations(
         // A user can fire both aliases. Only mixed steps need a second, ungrouped GA4 report
         // to count that user once. This shares the normal request limiter and snapshot cache.
         const [combined] = await runReportWithDiagnostics(client, "offline-event-total", request(names));
-        row = combined.rows?.[0];
-        if (!row) throw new Error("Missing GA4 total for offline event aliases");
+        const combinedRow = combined.rows?.[0];
+        if (!combinedRow) throw new Error("Missing GA4 total for offline event aliases");
+        row = combinedRow;
       }
       return [primary, {
         eventName: first ? primary : presentAlternates[0] ?? primary,
